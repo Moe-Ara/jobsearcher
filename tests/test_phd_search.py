@@ -301,3 +301,47 @@ def test_board_location_abroad_becomes_a_non_target_country():
     adapter = AcademicListingAdapter(board_cfg(), FakeHttp({url: detail}))
     p = adapter.normalize_job(adapter.fetch_details({"kind": "link", "url": url, "anchor": "PhD Positions"}))
     assert p.country == "Outside Germany"
+
+
+def test_a_research_title_in_your_wider_field_passes():
+    out, hits = rules(job(title="Wissenschaftliche/r Mitarbeiter/in - Ubiquitous Computing (m/w/d)",
+                          description="Projekt zu vernetzten Sensoren. Vergütung nach TV-L E13."))
+    assert "phd_field" not in hits, out.reasons
+    out, hits = rules(job(title="Wissenschaftliche/r Mitarbeiter/in Managerial Accounting / Controlling",
+                          description="Lehrstuhl für Rechnungswesen. TV-L E13."))
+    assert "phd_field" in hits
+
+
+def test_research_page_lists_research_positions_only():
+    from fastapi.testclient import TestClient
+
+    from app.db import session_scope
+    from app.main import app
+    from app.models import Job
+
+    with session_scope() as s:
+        for title in ("Wissenschaftliche:r Mitarbeiter:in Robotik", "Backend Engineer"):
+            s.add(Job(title=title, company="Acme", source="manual", track="main", country="Germany", active=True,
+                      normalized_company="acme", normalized_title=title.lower(), filter_status="PASSED", fit_score=8))
+    page = TestClient(app).get("/research").text
+    assert "Research positions" in page and "Mitarbeiter:in Robotik" in page and "Backend Engineer" not in page
+    assert "Backend Engineer" in TestClient(app).get("/?applied=1&unreviewed=0&since_days=").text
+
+
+def test_academic_cv_puts_education_and_publications_first_and_letters_use_the_academic_outline():
+    from app.llm.application_prompts import letter_revise_system
+    from app.llm.letter_prompts import writer_system_de, writer_system_en
+    from app.services.cv import build_cv, get_master_cv, render_text
+
+    master = get_master_cv().model_copy(update={"publications": [{"de": "Beispiel, A. (2025): Lernende Roboter.",
+                                                                 "en": "Beispiel, A. (2025): Learning robots."}]})
+    text = render_text(build_cv(master, "en", [], "Research profile text.", academic=True))
+    assert text.index("Education") < text.index("Publications") < text.index("Experience")
+    assert "Research profile" in text and "Learning robots" in text
+    plain = render_text(build_cv(master, "en", [], "Profile text."))
+    assert plain.index("Experience") < plain.index("Education") and "Learning robots" not in plain
+    w = get_prefs().writing
+    assert "WISSENSCHAFTLICHE STELLE" in writer_system_de(w, academic=True)
+    assert "RESEARCH POSITION" in writer_system_en(w, academic=True)
+    assert "WISSENSCHAFTLICHE STELLE" not in writer_system_de(w)
+    assert "RESEARCH POSITION" in letter_revise_system("en", academic=True)

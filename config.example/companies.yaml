@@ -315,6 +315,13 @@ companies:
       job_link_pattern: 'academics\.de/jobs/[a-z0-9-]+-\d+$'
       max_links: 60
       listing_urls:
+        - https://www.academics.de/stellenanzeigen/branche-informatik/position-wissenschaftlicher-mitarbeiter/MlU=
+        - https://www.academics.de/stellenanzeigen/branche-informatik/position-doktorand/MlE=
+        - https://www.academics.de/stellenanzeigen/branche-informatik/Mg==
+        - https://www.academics.de/stellenanzeigen/branche-informatik/Mg==?page=2
+        - https://www.academics.de/stellenanzeigen/branche-wirtschaftsinformatik/Mw==
+        - https://www.academics.de/stellenanzeigen/branche-elektrotechnik-elektronik/HQ==
+        - https://www.academics.de/stellenanzeigen/position-doktorand/UQ==
         - https://www.academics.de/stellenanzeigen?q=promotion%20informatik&page=2
         - https://www.academics.de/stellenanzeigen?q=wissenschaftlicher%20mitarbeiter%20informatik
         - https://www.academics.de/stellenanzeigen?q=wissenschaftlicher%20mitarbeiter%20informatik&page=2
@@ -372,6 +379,8 @@ companies:
       employer_from_posting: true
       job_link_pattern: 'euraxess\.ec\.europa\.eu/jobs/\d+$'
       listing_urls:
+        - https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=job_research_field%3A78&f%5B1%5D=job_country%3A794
+        - https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=job_research_field%3A78&f%5B1%5D=job_country%3A794&page=1
         - https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=job_research_field%3A78&f%5B1%5D=keywords%3Aphd&page=1
         - https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=job_research_field%3A78&f%5B1%5D=keywords%3Aphd&page=2
         - https://euraxess.ec.europa.eu/jobs/search?f%5B0%5D=job_research_field%3A78&f%5B1%5D=keywords%3Aphd&page=3
@@ -462,6 +471,13 @@ companies:
       employer_from_posting: true
       source_name: academic
       searches:
+        # every research posting of the last 60 days, whatever its field: the phd field filter decides what is yours
+        - {label: "WiMi (alle)", was: "Wissenschaftlicher Mitarbeiter", veroeffentlichtseit: 60, max_pages: 10}
+        - {label: "WiMi-in (alle)", was: "Wissenschaftliche Mitarbeiterin", veroeffentlichtseit: 60, max_pages: 10}
+        - {label: "Akademische/r Mitarbeiter/in", was: "Akademischer Mitarbeiter", veroeffentlichtseit: 60, max_pages: 3}
+        - {label: "Doktorand/in (alle)", was: "Doktorand", veroeffentlichtseit: 60, max_pages: 5}
+        - {label: "Promotionsstelle", was: "Promotionsstelle", veroeffentlichtseit: 60, max_pages: 3}
+        - {label: "Research Associate", was: "Research Associate", veroeffentlichtseit: 60, max_pages: 3}
         - {label: "WiMi Informatik", was: "Wissenschaftlicher Mitarbeiter Informatik", veroeffentlichtseit: 30, max_pages: 2}
         - {label: "WiMi KI", was: "Wissenschaftlicher Mitarbeiter Künstliche Intelligenz", veroeffentlichtseit: 30, max_pages: 2}
         - {label: "WiMi Machine Learning", was: "Wissenschaftlicher Mitarbeiter Machine Learning", veroeffentlichtseit: 30, max_pages: 2}

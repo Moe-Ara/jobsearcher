@@ -163,6 +163,43 @@ OUTLINE_EN = """OUTLINE — mandatory, in exactly this order (each point its own
 Do not write addresses, a date, a subject line or a list of attachments into the letter text — the layout adds them."""
 
 
+# Research positions (Wissenschaftliche/r Mitarbeiter/in, doctoral posts at universities and institutes): the letter
+# is read by a professor or group leader — research fit, thesis and methods instead of a sales pitch.
+GLIEDERUNG_ACADEMIC_DE = """GLIEDERUNG FÜR EINE WISSENSCHAFTLICHE STELLE – verbindlich, genau in dieser Reihenfolge (jeder Punkt ein Absatz):
+1. Anrede: nennt die Anzeige eine Professorin / einen Professor oder eine Ansprechperson, mit Titel und Namen genau
+   wie dort (z. B. „Sehr geehrter Herr Prof. Dr. Weber,“) – sonst „Sehr geehrte Damen und Herren,“. Nie einen Namen
+   erfinden.
+2. Einstieg: welches Forschungsthema bzw. Projekt der Stelle dich anspricht und warum – konkret aus der Anzeige
+   (Projekt, Lehrstuhl, Arbeitsgruppe, Fragestellung). Bietet die Stelle eine Promotion, sag, dass du in genau diesem
+   Thema promovieren möchtest. Keine Unternehmensfloskeln.
+3. Wissenschaftlicher Hintergrund: Studium, Schwerpunkt und Abschlussarbeit (Thema, Methode, Ergebnis – nur aus dem
+   Profil) und wie sie dich auf die Fragestellung der Stelle vorbereiten.
+4. Methoden und Fähigkeiten: die 2–4 Methoden, Werkzeuge und Erfahrungen aus dem Profil, die das Projekt braucht
+   (Programmierung, Modelle, Experimente, Datenanalyse); berufliche Erfahrung als Beleg für selbstständiges,
+   strukturiertes Arbeiten. Verlangt die Anzeige Lehre, Betreuung von Studierenden oder Publikationen, kurz deine
+   Bereitschaft dazu – ohne Erfahrungen zu erfinden.
+5. Abschluss: höchster Abschluss mit Zeitpunkt (und Note, falls im Profil), in einem Satz.
+6. Bitte um ein Gespräch: ein, zwei schlichte Sätze.
+7. Grußformel: „Mit freundlichen Grüßen“ und darunter der Name.
+Sachlicher, wissenschaftlicher Ton. Keine Adressen, kein Datum, kein Betreff, keine Anlagenliste im Brieftext."""
+
+OUTLINE_ACADEMIC_EN = """OUTLINE FOR A RESEARCH POSITION — mandatory, in exactly this order (each point its own paragraph):
+1. Salutation: if the posting names a professor or contact person, use title and name exactly as given (e.g. "Dear
+   Prof. Weber,") — otherwise "Dear Hiring Committee,". Never invent a name.
+2. Opening: which research topic or project of the position appeals to the applicant and why — concrete, from the
+   posting (project, chair, research group, research question). If the position offers a doctorate, say that the
+   applicant wants to pursue a PhD in exactly this topic. No corporate phrases.
+3. Academic background: studies, focus and thesis (topic, method, result — only from the profile) and how they prepare
+   the applicant for the position's research question.
+4. Methods and skills: the 2-4 methods, tools and experiences from the profile the project needs (programming, models,
+   experiments, data analysis); professional experience as evidence of independent, structured work. If the posting
+   asks for teaching, supervising students or publishing, briefly state willingness — never invent experience.
+5. Degree: the highest degree with its date (and grade, if in the profile), in one sentence.
+6. Request for a conversation: one or two plain sentences.
+7. Closing: "Kind regards" and the name below it.
+Matter-of-fact academic tone. No addresses, date, subject line or list of attachments in the letter text."""
+
+
 def choose_variant(seed: str, notes_present: bool) -> StyleVariant:
     """Deterministic per generation run (seed = group id). With personal motivation, the openings that carry it are preferred."""
     import hashlib
@@ -436,19 +473,20 @@ def mobility_block(language: str, country: str | None, w: WritingPrefs | None = 
 
 
 def writer_system_de(w: WritingPrefs, examples: bool = False, fit: bool = False, notes: bool = False,
-                     variant: StyleVariant | None = None, mobility: bool = False, country: str | None = None) -> str:
+                     variant: StyleVariant | None = None, mobility: bool = False, country: str | None = None,
+                     academic: bool = False) -> str:
     avoid = "\n".join(f"  – „{p} …“" for p in AVOID_PHRASES_DE)
     name = w.applicant_name or "[Name]"
     variant = variant or STYLE_VARIANTS[0]
     if examples:
-        structure = f"""{GLIEDERUNG_DE}
+        structure = f"""{GLIEDERUNG_ACADEMIC_DE if academic else GLIEDERUNG_DE}
 
 Ton, Stil und Satzlängen wie Beispiel 1 (die Absatzfolge kommt aus der GLIEDERUNG oben). Für den ersten Satz des
 Einstiegs gilt: {variant.opening_de}
 
 {_EXAMPLES_DE}"""
     else:
-        structure = f"""{GLIEDERUNG_DE}
+        structure = f"""{GLIEDERUNG_ACADEMIC_DE if academic else GLIEDERUNG_DE}
 
 Für den ersten Satz des Einstiegs gilt: {variant.opening_de}"""
     return f"""Du schreibst ein Bewerbungsanschreiben für genau eine Stelle, im Namen der Person aus <CANDIDATE_PROFILE>.
@@ -514,19 +552,20 @@ FORM:
 
 
 def writer_system_en(w: WritingPrefs, examples: bool = False, fit: bool = False, notes: bool = False,
-                     variant: StyleVariant | None = None, mobility: bool = False, country: str | None = None) -> str:
+                     variant: StyleVariant | None = None, mobility: bool = False, country: str | None = None,
+                     academic: bool = False) -> str:
     avoid = "\n".join(f'  - "{p}..."' for p in AVOID_PHRASES_EN)
     name = w.applicant_name or "[Name]"
     variant = variant or STYLE_VARIANTS[0]
     if examples:
-        structure = f"""{OUTLINE_EN}
+        structure = f"""{OUTLINE_ACADEMIC_EN if academic else OUTLINE_EN}
 
 Tone, style and sentence lengths like example 1 (the paragraph order comes from the OUTLINE above). For the first
 sentence of the opening: {variant.opening_en}
 
 {_EXAMPLES_EN}"""
     else:
-        structure = f"""{OUTLINE_EN}
+        structure = f"""{OUTLINE_ACADEMIC_EN if academic else OUTLINE_EN}
 
 For the first sentence of the opening: {variant.opening_en}"""
     return f"""You write a cover letter for exactly one position, on behalf of the person in <CANDIDATE_PROFILE>.

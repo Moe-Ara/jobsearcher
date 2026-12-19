@@ -156,8 +156,11 @@ def cv_tex(cv: dict[str, Any]) -> str:
     if cv.get("personal"):
         out.append(r"{\small " + sep.join(e(x) for x in cv["personal"]) + r"\par}")
     out += [r"\vspace{3pt}{\color{navy}\rule{\linewidth}{1.2pt}}", ""]
+    from app.services.cv import profile_heading, publications_heading
+
     if cv.get("profile_statement"):
-        out += [rf"\section{{{e(s.get('profile', 'Profile'))}}}", e(cv["profile_statement"]) + r"\par", ""]
+        out += [rf"\section{{{e(profile_heading(cv))}}}", e(cv["profile_statement"]) + r"\par", ""]
+    main, out = out, []  # research CV: education and publications come before experience
     out.append(rf"\section{{{e(s.get('experience', 'Experience'))}}}")
     for i, r in enumerate(cv["experience"]):
         place = f"{r['org']}, {r['place']}" if r.get("place") else r["org"]
@@ -165,7 +168,7 @@ def cv_tex(cv: dict[str, Any]) -> str:
         out += [r"\begin{itemize}"] + [rf"  \item {e(b)}" for b in r["bullets"]] + [r"\end{itemize}"]
         if i < len(cv["experience"]) - 1:
             out.append(r"\vspace{2pt}")
-    out += ["", rf"\section{{{e(s.get('education', 'Education'))}}}"]
+    experience, out = out, ["", rf"\section{{{e(s.get('education', 'Education'))}}}"]
     for i, ed in enumerate(cv["education"]):
         out.append(rf"\entry{{{e(ed['title'])}}}{{{e(ed['dates'])}}}{{{e(ed['org'])}}}{{{e(ed.get('grade') or '')}}}")
         out.append(r"\vspace{1pt}")
@@ -179,6 +182,15 @@ def cv_tex(cv: dict[str, Any]) -> str:
                 out.append(rf"\note{{{e(ed[extra]['label'])}}}{{{e(ed[extra].get('title') or ed[extra].get('text'))}}}")
         if i < len(cv["education"]) - 1:
             out.append(r"\vspace{2pt}")
+    education, out = out, main
+    if cv.get("academic"):
+        out += education
+        if cv.get("publications"):
+            out += ["", rf"\section{{{e(publications_heading(cv))}}}", r"\begin{itemize}"]
+            out += [rf"  \item {e(x)}" for x in cv["publications"]] + [r"\end{itemize}"]
+        out += [""] + experience
+    else:
+        out += experience + education
     if cv.get("projects"):
         out += ["", rf"\section{{{e(s.get('projects', 'Projects'))}}}", r"\begin{itemize}"]
         out += [rf"  \item {e(p)}" for p in cv["projects"]] + [r"\end{itemize}"]

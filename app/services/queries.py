@@ -36,6 +36,7 @@ class JobFilters:
     sort: str = "priority"  # priority tier, then distance from home, then score
     page: int = 1
     track: str = "main"  # main = career search; side = part-time / temporary (own page)
+    research: bool = False  # research positions only (the Research page)
     extra: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -73,7 +74,18 @@ class JobFilters:
             show_inactive=params.get("show_inactive") == "1",
             sort=params.get("sort", "priority"),
             page=max(1, num("page", int) or 1),
+            research=params.get("research") == "1",
         )
+
+
+# Research positions: from an academic source, or a research title (Wissenschaftliche/r Mitarbeiter/in, Doktorand, PhD …).
+RESEARCH_TITLES = ("%wissenschaftl%mitarbeit%", "%wiss. mitarbeit%", "%akademisch%mitarbeit%", "%doktorand%",
+                   "%promotion%", "%promovier%", "%phd%", "%ph.d%", "%doctoral%", "%research associate%",
+                   "%research assistant%", "%research scientist%", "%pre-doc%", "%predoc%", "%wissenschaftler%")
+
+
+def research_condition():
+    return or_(Job.sources.any(JobSource.source == "academic"), *(func.lower(Job.title).like(p) for p in RESEARCH_TITLES))
 
 
 def country_condition(countries: list[str]):
@@ -89,6 +101,8 @@ _TIER = case((Job.recommendation == Recommendation.PRIORITY, 0), (Job.recommenda
 
 def _apply(stmt: Select, f: JobFilters) -> Select:
     conds = [Job.track == f.track]
+    if f.research:
+        conds.append(research_condition())
     if f.q:
         for term in f.q.lower().split():
             conds.append(Job.search_text.contains(term, autoescape=True))
@@ -150,9 +164,11 @@ def search_jobs(s: Session, f: JobFilters, page_size: int = 50) -> tuple[list[Jo
     return list(s.scalars(stmt)), total
 
 
-def dashboard_stats(s: Session, since_days: int | None, countries: list[str] | None = None) -> dict[str, int]:
+def dashboard_stats(s: Session, since_days: int | None, countries: list[str] | None = None,
+                    research: bool = False) -> dict[str, int]:
     since = utcnow() - timedelta(days=since_days or 3650)
     where = [country_condition(countries)] if countries and "*" not in countries else []
+    where += [research_condition()] if research else []
     window = [Job.first_seen >= since, Job.track == "main", *where]
     count = lambda *c: s.scalar(select(func.count(Job.id)).where(*window, *c)) or 0  # noqa: E731
     return {

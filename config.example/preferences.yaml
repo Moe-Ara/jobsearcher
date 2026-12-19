@@ -110,7 +110,7 @@ internships:
 phd:
   enabled: true
   no_funding_info: flag
-  min_field_keyword_hits: 3
+  min_field_keyword_hits: 2
 
 defence:
   # Pure-play defence companies: always rejected.

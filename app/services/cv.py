@@ -149,6 +149,7 @@ class MasterCV(BaseModel):
     skills: list[SkillRow] = Field(default_factory=list)
     extra_skills_label: Text = {"de": "Weitere Kenntnisse", "en": "Further skills"}
     languages: list[Text] = Field(default_factory=list)
+    publications: list[Text] = Field(default_factory=list)  # shown on academic CVs (research positions)
 
     def vocabulary(self) -> list[str]:
         """Skill terms the CV names (both languages) — the literal vocabulary for keyword matching."""
@@ -224,10 +225,12 @@ def _excluded(text: str, exclude: list[str]) -> bool:
 
 
 def build_cv(master: MasterCV, lang: str, keywords: list[Keyword], statement: str,
-             extra_skills: list[str] | None = None, level: int = 0, exclude: list[str] | None = None) -> dict[str, Any]:
+             extra_skills: list[str] | None = None, level: int = 0, exclude: list[str] | None = None,
+             academic: bool = False) -> dict[str, Any]:
     """Select + order the master CV for these keywords. Pure function (no LLM). `level` = how much optional content
     is cut to fit the page (see FIT_LEVELS). `exclude`: bullets, projects and skills containing one of these terms are
-    left out (your feedback / learned rules — even core bullets)."""
+    left out (your feedback / learned rules — even core bullets). `academic`: the CV for a research position —
+    education (thesis, modules) first, publications, a research profile."""
     max_optional, modules_mode, max_projects = FIT_LEVELS[min(level, len(FIT_LEVELS) - 1)]
     exclude = [t for t in (exclude or []) if t and t.strip()]
     sec = {k: tr(v, lang) for k, v in master.sections.items()}
@@ -253,8 +256,8 @@ def build_cv(master: MasterCV, lang: str, keywords: list[Keyword], statement: st
                    if e.thesis else None),
         "project": {"label": tr(e.project.label, lang), "title": tr(e.project.title, lang)} if e.project else None,
         "modules": ({"label": "Module" if lang == "de" else "Modules", "text": tr(e.modules, lang)}
-                    if e.modules and modules_mode != "never"
-                    and (not keywords or _score(f"{tr(e.modules, 'de')} {tr(e.modules, 'en')}", keywords) > 0) else None),
+                    if e.modules and modules_mode != "never" and (academic or not keywords
+                    or _score(f"{tr(e.modules, 'de')} {tr(e.modules, 'en')}", keywords) > 0) else None),
     } for e in master.education]
     projects = sorted(((p, _score(" ".join([p.de, p.en, *p.keywords]), keywords)) for p in master.projects
                        if not _excluded(f"{p.de} {p.en} {' '.join(p.keywords)}", exclude)), key=lambda ps: -ps[1])
@@ -277,17 +280,29 @@ def build_cv(master: MasterCV, lang: str, keywords: list[Keyword], statement: st
         "profile_statement": statement, "experience": experience, "education": education,
         "projects": [getattr(p, lang) or p.en or p.de for p, _ in projects[:max_projects]],
         "skills": skill_rows, "languages": [tr(x, lang) for x in master.languages],
+        "academic": academic, "publications": [tr(x, lang) for x in master.publications] if academic else [],
     }
 
 
 def fit_to_page(master: MasterCV, lang: str, keywords: list[Keyword], statement: str,
-                extras: list[str] | None = None, exclude: list[str] | None = None) -> dict[str, Any]:
+                extras: list[str] | None = None, exclude: list[str] | None = None, academic: bool = False) -> dict[str, Any]:
     """The fullest CV that fits MAX_PAGES pages (cuts the least relevant optional content first), measured on the
     real typeset PDF (toolbox.fit_cv_to_page)."""
     from app.services import toolbox
 
-    return toolbox.fit_cv_to_page(lambda level: build_cv(master, lang, keywords, statement, extras, level, exclude),
+    return toolbox.fit_cv_to_page(lambda level: build_cv(master, lang, keywords, statement, extras, level, exclude, academic),
                                   len(FIT_LEVELS), MAX_PAGES)
+
+
+def profile_heading(cv: dict[str, Any]) -> str:
+    s = cv["sections"]
+    if cv.get("academic"):
+        return s.get("research_profile") or ("Forschungsprofil" if cv["language"] == "de" else "Research profile")
+    return s.get("profile", "Profile")
+
+
+def publications_heading(cv: dict[str, Any]) -> str:
+    return cv["sections"].get("publications") or ("Publikationen" if cv["language"] == "de" else "Publications")
 
 
 def render_text(cv: dict[str, Any], with_extras: bool = True) -> str:
@@ -299,12 +314,14 @@ def render_text(cv: dict[str, Any], with_extras: bool = True) -> str:
              " | ".join(link["label"] for link in c.get("links", [])),
              " | ".join(cv.get("personal", []))]
     if cv.get("profile_statement"):
-        lines += ["", s.get("profile", "Profile"), cv["profile_statement"]]
-    lines += ["", s.get("experience", "Experience")]
+        lines += ["", profile_heading(cv), cv["profile_statement"]]
+    experience = ["", s.get("experience", "Experience")]
     for r in cv["experience"]:
-        lines.append(f"{r['title']} | {r['org']}{', ' + r['place'] if r['place'] else ''} | {r['dates']}"
-                     + (f" | {r['detail']}" if r.get("detail") else ""))
-        lines += [f"- {b}" for b in r["bullets"]]
+        experience.append(f"{r['title']} | {r['org']}{', ' + r['place'] if r['place'] else ''} | {r['dates']}"
+                          + (f" | {r['detail']}" if r.get("detail") else ""))
+        experience += [f"- {b}" for b in r["bullets"]]
+    if not cv.get("academic"):
+        lines += experience
     lines += ["", s.get("education", "Education")]
     for e in cv["education"]:
         lines.append(f"{e['title']} | {e['org']} | {e['dates']}" + (f" | {e['grade']}" if e.get("grade") else ""))
@@ -316,6 +333,10 @@ def render_text(cv: dict[str, Any], with_extras: bool = True) -> str:
         for extra in ("project", "modules"):
             if e.get(extra):
                 lines.append(f"  {e[extra]['label']}: {e[extra].get('title') or e[extra].get('text')}")
+    if cv.get("academic"):  # research CV: education, publications, then experience
+        if cv.get("publications"):
+            lines += ["", publications_heading(cv)] + [f"- {p}" for p in cv["publications"]]
+        lines += experience
     if cv.get("projects"):
         lines += ["", s.get("projects", "Projects")] + [f"- {p}" for p in cv["projects"]]
     lines += ["", s.get("skills", "Skills")]
@@ -437,7 +458,8 @@ def cv_vocabulary(master: MasterCV, profile: CandidateProfile) -> list[str]:
 
 
 def tailor_cv(session, job, lang: str, setup: LLMSetup | None, profile: CandidateProfile,
-              revision: dict[str, Any] | None = None) -> tuple[dict[str, Any], list[CallResult]]:
+              revision: dict[str, Any] | None = None,
+              academic: bool = False) -> tuple[dict[str, Any], list[CallResult]]:
     """Tailored CV for this job. `revision` (reviewer agent or your feedback): {"add_keywords": [...],
     "cv_changes": [...], "exclude": [...], "emphasize": [...]}. Your learned rules (agent_memory) always apply."""
     from app.services import agent_memory
@@ -461,7 +483,7 @@ def tailor_cv(session, job, lang: str, setup: LLMSetup | None, profile: Candidat
         tasks.progress("Application agent: writing the CV profile statement")
         try:
             res = llm_call(session, writer, kind="cv_statement", job_id=job.id, prompt_version=CV_STATEMENT_VERSION,
-                           profile_hash=profile.fingerprint(), system=cv_statement_system(lang),
+                           profile_hash=profile.fingerprint(), system=cv_statement_system(lang, academic),
                            user=cv_statement_user(master_text, job, strong, instructions,
                                                   gaps=[k.term for k in keywords if not term_in(k.term, master_text)
                                                         and not profile_skill_for(k.term, profile)]),
@@ -475,9 +497,9 @@ def tailor_cv(session, job, lang: str, setup: LLMSetup | None, profile: Candidat
     if len(statement.split()) < 8:
         statement, source = fallback_statement(lang), "fallback"
 
-    base = build_cv(master, lang, keywords, statement, exclude=exclude)  # (extras are judged against the full CV)
+    base = build_cv(master, lang, keywords, statement, exclude=exclude, academic=academic)  # extras judged on the full CV
     extras = extra_skills(render_text(base), keywords, profile, list(revision.get("add_keywords") or []))
-    cv = fit_to_page(master, lang, keywords, statement, extras, exclude)
+    cv = fit_to_page(master, lang, keywords, statement, extras, exclude, academic)
     cv["meta"] = {
         "keywords": [k.as_dict() for k in keywords], "extra_skills": extras, "statement_source": source,
         "statement_removed": removed, "revision": revision or None, "excluded": exclude or None,

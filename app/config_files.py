@@ -315,16 +315,20 @@ class PhdPrefs(BaseModel):
         r"maschinelles lernen|deep learning|reinforcement learning|robot learning|neural|neuronal|robot|autonom|"
         r"intelligente[nr]? systeme|intelligent systems|computer vision|bildverarbeitung|data science|cyber ?security|"
         r"it-sicherheit|informationssicherheit|digital twin|perception|\bllm|language model|\bnlp\b|software engineering|"
-        r"softwaretechnik"
+        r"softwaretechnik|software|comput(ing|er)\b|data (engineer|scien|analy|management)|daten(wissenschaft|analyse|"
+        r"management|engineer)|digitalisierung|automatisierung|automation|regelungstechnik|control engineering|mechatron|"
+        r"embedded|cyber|\bnetzwerk|cloud|programmier|algorithm|quanten-?comput|quantum comput|human.computer|mensch-maschine"
     )
     field_keywords: list[str] = Field(default_factory=lambda: [
         "informatik", "computer science", "künstliche intelligenz", "artificial intelligence", "machine learning",
         "maschinelles lernen", "deep learning", "neural network", "neuronale netz", "reinforcement learning", "robotik",
         "robotics", "autonomous", "autonome", "computer vision", "bildverarbeitung", "software", "data science",
         "large language model", "llm", "natural language", "intelligent systems", "it-sicherheit", "cyber security",
-        "cybersecurity", "simulation", "digital twin", "perception", "embedded",
+        "cybersecurity", "simulation", "digital twin", "perception", "embedded", "programmier", "algorithm",
+        "regelungstechnik", "automatisierung", "mechatronik", "digitalisierung", "data engineering", "datenanalyse",
+        "quantum computing", "human-computer", "mensch-maschine",
     ])
-    min_field_keyword_hits: int = 3
+    min_field_keyword_hits: int = 2
 
 
 class UntrustedSourcePrefs(BaseModel):

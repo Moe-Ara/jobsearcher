@@ -88,13 +88,18 @@ def render_pdf(cv: dict[str, Any]) -> bytes:
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
         return t
 
+    from app.services.cv import profile_heading, publications_heading
+
     if cv.get("profile_statement"):
-        story.append(heading(s.get("profile", "Profile"), Paragraph(_esc(cv["profile_statement"]), st["body"])))
+        story.append(heading(profile_heading(cv), Paragraph(_esc(cv["profile_statement"]), st["body"])))
+    main = story  # research CV: education and publications come before experience
+    story = []
     for i, r in enumerate(cv["experience"]):
         block = [row(_esc(r["title"]), r["dates"]),
                  row(_esc(r["org"] + (f", {r['place']}" if r.get("place") else "")), r.get("detail") or "", "small")]
         block += [Paragraph(_esc(b), st["bullet"], bulletText="-") for b in r["bullets"]]
         story += [heading(s.get("experience", "Experience"), block) if i == 0 else KeepTogether(block), Spacer(1, 3)]
+    experience, story = story, []
     for i, e in enumerate(cv["education"]):
         block = [row(_esc(e["title"]), e["dates"]), row(_esc(e["org"]), e.get("grade") or "", "small")]
         if e.get("focus"):
@@ -108,6 +113,15 @@ def render_pdf(cv: dict[str, Any]) -> bytes:
         if e.get("modules"):
             block.append(Paragraph(f"<b>{_esc(e['modules']['label'])}:</b> {_esc(e['modules']['text'])}", st["body"]))
         story += [heading(s.get("education", "Education"), block) if i == 0 else KeepTogether(block), Spacer(1, 3)]
+    education, story = story, main
+    if cv.get("academic"):
+        story += education
+        if cv.get("publications"):
+            items = [Paragraph(_esc(x), st["bullet"], bulletText="-") for x in cv["publications"]]
+            story += [heading(publications_heading(cv), items[:1]), *items[1:], Spacer(1, 3)]
+        story += experience
+    else:
+        story += experience + education
     if cv.get("projects"):
         items = [Paragraph(_esc(p), st["bullet"], bulletText="-") for p in cv["projects"]]
         story += [heading(s.get("projects", "Projects"), items[:1]), *items[1:]]

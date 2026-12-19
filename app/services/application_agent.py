@@ -50,6 +50,13 @@ class ApplicationError(ValueError):
     pass
 
 
+def _academic(job) -> bool:
+    """A research position (Wissenschaftliche/r Mitarbeiter/in, doctoral post): academic CV and cover letter."""
+    from app.filters import is_doctoral_posting
+
+    return is_doctoral_posting(job, get_prefs())
+
+
 def task_name(job_id: int) -> str:
     return f"apply-{job_id}"
 
@@ -279,7 +286,7 @@ def _run_agents(job_id: int, pkg_id: int, setup: LLMSetup, stage: _Stages, meta:
             with stage(f"application: CV (round {round_no})"), session_scope() as s:
                 job = s.get(Job, job_id)
                 tasks.progress(f"Application agent: tailoring the CV (round {round_no})")
-                cv, _ = tailor_cv(s, job, cv_lang, setup, profile, revision)
+                cv, _ = tailor_cv(s, job, cv_lang, setup, profile, revision, academic=_academic(job))
                 pdf, engine = toolbox.render_cv(cv)
                 cv["meta"]["renderer"] = engine
             # 4. reviewer agent: ATS + recruiter → SEND / REVISE
@@ -388,7 +395,7 @@ def revise_with_feedback(pkg_id: int, feedback: str, learn: bool = True, setup: 
                 with session_scope() as s:
                     job = s.get(Job, job_id)
                     tasks.progress("Application agent: re-tailoring the CV with your feedback")
-                    cv, _ = tailor_cv(s, job, cv_lang, setup, profile, revision)
+                    cv, _ = tailor_cv(s, job, cv_lang, setup, profile, revision, academic=_academic(job))
                     pdf, engine = toolbox.render_cv(cv)
                     cv["meta"]["renderer"] = engine
                 with session_scope() as s:

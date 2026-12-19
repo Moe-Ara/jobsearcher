@@ -129,11 +129,23 @@ def latest_packages(s, job_ids: list[int]) -> dict[int, Any]:
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
+    return _job_list(request)
+
+
+@router.get("/research", response_class=HTMLResponse)
+def research_page(request: Request):
+    """Wissenschaftliche Mitarbeiter, doctoral and research-staff positions only — every week they are kept (60 days)."""
+    return _job_list(request, research=True)
+
+
+def _job_list(request: Request, research: bool = False):
     prefs = get_prefs()
     params: dict = dict(request.query_params)
+    if research:
+        params["research"] = "1"
     default_countries = prefs.dashboard.countries(prefs.locations.target_countries)
-    f = JobFilters.from_params(params, prefs.dashboard.default_since_days, request.query_params.getlist("country"),
-                               default_countries)
+    f = JobFilters.from_params(params, None if research else prefs.dashboard.default_since_days,
+                               request.query_params.getlist("country"), default_countries)
     params["country"] = f.countries  # several boxes: kept in paging and tile links
     with session_scope() as s:
         jobs, total = search_jobs(s, f, prefs.dashboard.page_size)
@@ -144,7 +156,8 @@ def dashboard(request: Request):
             "total": total,
             "f": f,
             "params": params,
-            "stats": dashboard_stats(s, f.since_days, f.countries),
+            "stats": dashboard_stats(s, f.since_days, f.countries, research),
+            "base": "/research" if research else "/", "research": research,
             "country_counts": country_counts(s), "default_countries": default_countries,
             "country_choices": list(dict.fromkeys([*default_countries, *prefs.locations.target_countries])),
             "options": filter_options(s),

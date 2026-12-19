@@ -938,7 +938,11 @@ def generate_letter(job_id: int, language: str | None = None, use_editor: bool |
             templates = (select_templates(job, lang, prefs.writing.templates_per_letter, template)
                          if prefs.writing.use_templates else [])
             w = _writing_for(prefs.writing, templates)
-            version = (WRITER_DE_VERSION if lang == "de" else WRITER_EN_VERSION) + ("+templates" if templates else "")
+            from app.filters import is_doctoral_posting
+
+            academic = is_doctoral_posting(job, prefs)  # research position: academic outline (letter_prompts)
+            version = ((WRITER_DE_VERSION if lang == "de" else WRITER_EN_VERSION) + ("+templates" if templates else "")
+                       + ("+academic" if academic else ""))
             fit = fit_from_analysis(job) if prefs.writing.use_fit_analysis else None
             # The applicant's own reasons (motivation/emphasis, never evidence) — snapshot them into this version.
             notes = get_notes(s, job.id)
@@ -949,10 +953,10 @@ def generate_letter(job_id: int, language: str | None = None, use_editor: bool |
             mobility = mobility_applies(job, prefs.writing)
             if lang == "de":
                 system = writer_system_de(w, bool(templates), bool(fit), notes.has_motivation, variant, mobility,
-                                          job.country)
+                                          job.country, academic)
             else:
                 system = writer_system_en(w, bool(templates), bool(fit), notes.has_motivation, variant, mobility,
-                                          job.country)
+                                          job.country, academic)
             from app.services import agent_memory
 
             system += agent_memory.instructions_block("letter")  # what you taught the agent in earlier feedback
@@ -1130,7 +1134,8 @@ def revise_letter(job_id: int, group_id: str, changes: list[str], keywords: list
             res = llm_call(
                 s, writer, kind="letter_revise", job_id=job.id, prompt_version=LETTER_REVISE_VERSION,
                 profile_hash=profile.fingerprint(),
-                system=letter_revise_system(source.language, get_prefs().writing.target_words_max)
+                system=letter_revise_system(source.language, get_prefs().writing.target_words_max,
+                                            __import__("app.filters", fromlist=["x"]).is_doctoral_posting(job, get_prefs()))
                 + __import__("app.services.agent_memory", fromlist=["x"]).instructions_block("letter"),
                 user=letter_revise_user(profile.as_prompt_text(), job, source.content, changes, keywords or [],
                                         research) + today_line(source.language),

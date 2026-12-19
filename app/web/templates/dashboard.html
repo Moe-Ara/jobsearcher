@@ -3,17 +3,21 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Jobs</h1>
-    <p class="sub">Ranked by fit to your profile{% if f.since_days %} · last {{ f.since_days }} days{% endif %}. Nothing is ever applied for automatically.</p>
+    {% if research %}<h1>Research positions</h1>
+    <p class="sub">Wissenschaftliche Mitarbeiter, doctoral (PhD) and research-staff positions in your field from every source
+      — Bundesagentur, universities, Fraunhofer, DLR, Max Planck, Leibniz, academic boards. Kept 60 days. Applications for
+      them get an academic CV and cover letter.</p>
+    {% else %}<h1>Jobs</h1>
+    <p class="sub">Ranked by fit to your profile{% if f.since_days %} · last {{ f.since_days }} days{% endif %}. Nothing is ever applied for automatically.</p>{% endif %}
   </div>
   <a class="btn" href="/add">Add a job</a>
 </div>
 <section class="stats">
-  <a class="stat" href="/?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0, show_rejected=1) }}"><b>{{ stats.new_jobs }}</b><span>New jobs{% if f.since_days %} ({{ f.since_days }}d){% endif %}</span></a>
-  <a class="stat" href="/?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0) }}"><b>{{ stats.passed }}</b><span>Passed filters</span></a>
-  <a class="stat" href="/?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0, min_score=6.5) }}"><b>{{ stats.high_match }}</b><span>High match</span></a>
-  <a class="stat hi" href="/?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0, recommendation='PRIORITY') }}"><b>{{ stats.priority }}</b><span>Priority</span></a>
-  <a class="stat" href="/?{{ qs({}, applied=1, unreviewed=1, since_days=0) }}"><b>{{ stats.unreviewed }}</b><span>Unreviewed (all time)</span></a>
+  <a class="stat" href="{{ base }}?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0, show_rejected=1) }}"><b>{{ stats.new_jobs }}</b><span>New jobs{% if f.since_days %} ({{ f.since_days }}d){% endif %}</span></a>
+  <a class="stat" href="{{ base }}?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0) }}"><b>{{ stats.passed }}</b><span>Passed filters</span></a>
+  <a class="stat" href="{{ base }}?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0, min_score=6.5) }}"><b>{{ stats.high_match }}</b><span>High match</span></a>
+  <a class="stat hi" href="{{ base }}?{{ qs({}, applied=1, unreviewed=0, since_days=f.since_days or 0, recommendation='PRIORITY') }}"><b>{{ stats.priority }}</b><span>Priority</span></a>
+  <a class="stat" href="{{ base }}?{{ qs({}, applied=1, unreviewed=1, since_days=0) }}"><b>{{ stats.unreviewed }}</b><span>Unreviewed (all time)</span></a>
   <div class="stat muted"><b>{{ stats.pending }}</b><span>Awaiting analysis{% if analysis_running %} · running{% endif %}</span></div>
 </section>
 {% if not llm.has_llm %}<p class="flash warn small">AI analysis is off — jobs are ranked by keyword matching only. Enable local models or add an API key in <code>.env</code> (see <a href="/ops">Operations</a>).</p>{% endif %}
@@ -21,7 +25,7 @@
 {% set active_filters = [f.q, f.location, f.min_score, f.role_family, f.sector, f.company, f.source, f.seniority, f.remote, f.status, f.recommendation]|select|list|length %}
 <details class="filters-m" open data-active="{{ active_filters }}">
 <summary class="btn">Filters &amp; sort{% if active_filters %} · {{ active_filters }} active{% endif %}</summary>
-<form class="filters" method="get" action="/">
+<form class="filters" method="get" action="{{ base }}">
   <input type="hidden" name="applied" value="1">
   <input type="search" name="q" value="{{ f.q }}" placeholder="Search title, company, tech, location…" class="grow" aria-label="Search">
   <input type="text" name="location" value="{{ f.location }}" placeholder="City" size="8">
@@ -32,12 +36,12 @@
   </select>
   <select name="sort">{% for v, label in [('priority', 'Priority, then nearest'), ('score', 'Best match'), ('distance', 'Nearest'), ('newest', 'Newest'), ('posted', 'Date posted'), ('company', 'Company')] %}<option value="{{ v }}" {{ 'selected' if f.sort == v }}>{{ label }}</option>{% endfor %}</select>
   <label class="chk"><input type="checkbox" name="unreviewed" value="1" {{ 'checked' if f.unreviewed }}> Only unreviewed</label>
-  <span class="nowrap"><button class="btn primary" type="submit">Apply</button> <a class="btn ghost" href="/">Reset</a></span>
+  <span class="nowrap"><button class="btn primary" type="submit">Apply</button> <a class="btn ghost" href="{{ base }}">Reset</a></span>
   <div class="country-boxes" role="group" aria-label="Countries">
     <span class="muted small">Countries:</span>
     {% for c in country_choices %}<label class="chk"><input type="checkbox" name="country" value="{{ c }}" {{ 'checked' if c in f.countries or '*' in f.countries }}> {{ c }} <small class="muted">{{ country_counts.get(c, 0) }}</small></label>{% endfor %}
     <label class="chk" title="Location without a recognisable country (often remote)"><input type="checkbox" name="country" value="unknown" {{ 'checked' if 'unknown' in f.countries or '*' in f.countries }}> unknown / remote <small class="muted">{{ country_counts.get('unknown', 0) }}</small></label>
-    {% if f.countries != default_countries %}<a class="small" href="/">only {{ default_countries|join(', ') }}</a>{% else %}<a class="small" href="/?{{ qs(params, country='*', applied=1) }}">all countries</a>{% endif %}
+    {% if f.countries != default_countries %}<a class="small" href="{{ base }}">only {{ default_countries|join(', ') }}</a>{% else %}<a class="small" href="{{ base }}?{{ qs(params, country='*', applied=1) }}">all countries</a>{% endif %}
   </div>
   {% set advanced = f.role_family or f.sector or f.company or f.source or f.seniority or f.remote or f.status or f.recommendation or f.relevance or f.company_priority or f.show_rejected or f.show_inactive %}
   <details class="more" {{ 'open' if advanced }}>
@@ -76,8 +80,8 @@
 </section>
 {% if total > page_size %}
 <nav class="pager">
-  {% if f.page > 1 %}<a class="btn" href="/?{{ qs(params, page=f.page - 1) }}">← Previous</a>{% endif %}
-  {% if f.page * page_size < total %}<a class="btn" href="/?{{ qs(params, page=f.page + 1) }}">Next →</a>{% endif %}
+  {% if f.page > 1 %}<a class="btn" href="{{ base }}?{{ qs(params, page=f.page - 1) }}">← Previous</a>{% endif %}
+  {% if f.page * page_size < total %}<a class="btn" href="{{ base }}?{{ qs(params, page=f.page + 1) }}">Next →</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}
