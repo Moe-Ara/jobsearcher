@@ -1,6 +1,6 @@
 """How far each job is from your home (preferences.yaml → locations.home): the job list sorts by priority, then
-distance. Straight-line kilometres from the job's town (OpenStreetMap, cached in data/geocode.json); fully remote
-jobs count as 0 km. set_distance() only reads the cache (safe inside a transaction); resolve_job_distances() looks
+distance. Straight-line kilometres from the job's town (OpenStreetMap, cached in data/geocode.json) — remote jobs
+too, so "nearest" means nearest place (the distance filter lets remote jobs through anyway). set_distance() only reads the cache (safe inside a transaction); resolve_job_distances() looks
 up new towns between two short transactions (run before each analysis batch).
 """
 
@@ -28,15 +28,12 @@ def job_query(job) -> str | None:
 
 
 def set_distance(job, home: tuple[float, float] | None = None, cache: dict | None = None) -> float | None:
-    """From the cache only. Remote → 0 km. Unknown town / no home → None (sorted after the known ones)."""
+    """From the cache only. Unknown town / no home → None (sorted after the known ones)."""
     from app.services.drive_time import _load, straight_km
 
     home = home or _home()
     if home is None:
         return None
-    if (job.remote_status or "") == "remote":
-        job.distance_km = 0.0
-        return 0.0
     query = job_query(job)
     if not query:
         return None

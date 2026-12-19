@@ -41,15 +41,17 @@ def test_priority_first_then_the_nearest_then_the_score():
         assert [j.title for j in jobs] == ["Near priority", "Far priority", "Unknown distance priority", "Near review"]
 
 
-def test_distances_come_from_the_cache_and_remote_counts_as_zero(monkeypatch):
+def test_distances_come_from_the_cache_and_remote_jobs_keep_their_town(monkeypatch):
     assert drive_time.place_query("London, England, United Kingdom", "United Kingdom") == "London, United Kingdom"
     assert drive_time.place_query("Ulm, BW, Germany") == "Ulm, BW, Deutschland"
     cache = {"ulm, deutschland": [48.4011, 9.9876]}
     with session_scope() as s:
         near = _job(s, "Ulm job", "Germany", location="Ulm")
-        remote = _job(s, "Remote job", "Germany", remote="remote")
+        remote = _job(s, "Remote job", "Germany", location="Ulm", remote="remote")
+        nowhere = _job(s, "Home office job", "Germany", location="Home Office", remote="remote")
         assert 80 < distances.set_distance(near, (47.65, 9.48), cache) < 110
-        assert distances.set_distance(remote, (47.65, 9.48), cache) == 0.0
+        assert distances.set_distance(remote, (47.65, 9.48), cache) == near.distance_km  # nearest = nearest place
+        assert distances.set_distance(nowhere, (47.65, 9.48), cache) is None
 
 
 def test_new_towns_are_looked_up_in_the_background(monkeypatch):
