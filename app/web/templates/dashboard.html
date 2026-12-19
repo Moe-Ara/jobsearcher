@@ -22,14 +22,14 @@
 </section>
 {% if not llm.has_llm %}<p class="flash warn small">AI analysis is off — jobs are ranked by keyword matching only. Enable local models or add an API key in <code>.env</code> (see <a href="/ops">Operations</a>).</p>{% endif %}
 
-{% set active_filters = [f.q, f.location, f.min_score, f.role_family, f.sector, f.company, f.source, f.seniority, f.remote, f.status, f.recommendation]|select|list|length %}
+{% set active_filters = [f.q, f.location, f.min_score, f.role_family, f.sector, f.company, f.source, f.seniority, f.remote, f.status, f.recommendation, f.no_gaps, f.strong_match, f.max_km, f.max_years, f.posted_days, f.exclude]|select|list|length %}
 <details class="filters-m" open data-active="{{ active_filters }}">
 <summary class="btn">Filters &amp; sort{% if active_filters %} · {{ active_filters }} active{% endif %}</summary>
 <form class="filters" method="get" action="{{ base }}">
   <input type="hidden" name="applied" value="1">
   <input type="search" name="q" value="{{ f.q }}" placeholder="Search title, company, tech, location…" class="grow" aria-label="Search">
   <input type="text" name="location" value="{{ f.location }}" placeholder="City" size="8">
-  <select name="min_score"><option value="">Any score</option>{% for v in [8, 7, 6.5, 5] %}<option value="{{ v }}" {{ 'selected' if f.min_score == v }}>Score ≥ {{ v }}</option>{% endfor %}</select>
+  <select name="min_score"><option value="">Any score</option>{% for v in [9, 8.5, 8, 7.5, 7, 6.5, 5] %}<option value="{{ v }}" {{ 'selected' if f.min_score == v }}>Score ≥ {{ v }}</option>{% endfor %}</select>
   <select name="since_days">
     <option value="" {{ 'selected' if not f.since_days }}>Any time</option>
     {% for d, label in [(1, 'Last 24h'), (3, 'Last 3 days'), (7, 'Last 7 days'), (14, 'Last 14 days'), (30, 'Last 30 days')] %}<option value="{{ d }}" {{ 'selected' if f.since_days == d }}>{{ label }}</option>{% endfor %}
@@ -37,6 +37,18 @@
   <select name="sort">{% for v, label in [('priority', 'Priority, then nearest'), ('score', 'Best match'), ('distance', 'Nearest'), ('newest', 'Newest'), ('posted', 'Date posted'), ('company', 'Company')] %}<option value="{{ v }}" {{ 'selected' if f.sort == v }}>{{ label }}</option>{% endfor %}</select>
   <label class="chk"><input type="checkbox" name="unreviewed" value="1" {{ 'checked' if f.unreviewed }}> Only unreviewed</label>
   <span class="nowrap"><button class="btn primary" type="submit">Apply</button> <a class="btn ghost" href="{{ base }}">Reset</a></span>
+  <div class="selective" role="group" aria-label="Be selective">
+    <span class="muted small">Be selective:</span>
+    <label class="chk" title="The AI analysis found no missing must-have requirement"><input type="checkbox" name="no_gaps" value="1" {{ 'checked' if f.no_gaps }}> No missing must-haves</label>
+    <label class="chk" title="Technical skill match 8 or higher in the AI analysis"><input type="checkbox" name="strong_match" value="1" {{ 'checked' if f.strong_match }}> Strong skill match</label>
+    <select name="max_km" aria-label="Maximum distance"><option value="">Any distance</option>{% for v in [25, 50, 100, 200, 400] %}<option value="{{ v }}" {{ 'selected' if f.max_km == v }}>≤ {{ v }} km (or remote)</option>{% endfor %}</select>
+    <select name="max_years" aria-label="Experience required"><option value="">Any experience asked</option>{% for v in [1, 2, 3, 5] %}<option value="{{ v }}" {{ 'selected' if f.max_years == v }}>Asks ≤ {{ v }} years</option>{% endfor %}</select>
+    <select name="posted_days" aria-label="Posted within"><option value="">Posted any time</option>{% for v in [3, 7, 14, 30] %}<option value="{{ v }}" {{ 'selected' if f.posted_days == v }}>Posted ≤ {{ v }} days ago</option>{% endfor %}</select>
+    <input type="text" name="exclude" value="{{ f.exclude }}" placeholder="Hide titles with… (e.g. senior, sap, consultant)" aria-label="Hide titles containing" class="grow">
+    <a class="btn small" href="{{ base }}?{{ qs({}, applied=1, unreviewed=1, min_score=8, no_gaps=1, strong_match=1, max_years=3, sort='score', since_days=f.since_days or '') }}" title="Score 8+, no missing must-haves, strong skill match, asks at most 3 years — best first">Strict</a>
+    <button type="button" class="btn small ghost" id="save-view" title="Remember these filters on this device">Save view</button>
+    <span id="saved-views"></span>
+  </div>
   <div class="country-boxes" role="group" aria-label="Countries">
     <span class="muted small">Countries:</span>
     {% for c in country_choices %}<label class="chk"><input type="checkbox" name="country" value="{{ c }}" {{ 'checked' if c in f.countries or '*' in f.countries }}> {{ c }} <small class="muted">{{ country_counts.get(c, 0) }}</small></label>{% endfor %}
@@ -64,6 +76,28 @@
 </form>
 </details>
 <script>
+  /* saved views: your favourite filter combinations, kept in this browser */
+  (function () {
+    var key = "js-views" + location.pathname, box = document.getElementById("saved-views"), btn = document.getElementById("save-view");
+    function load() { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch (e) { return []; } }
+    function store(v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
+    function draw() {
+      box.textContent = "";
+      load().forEach(function (v, i) {
+        var a = document.createElement("a"); a.className = "btn small"; a.href = location.pathname + "?" + v.q; a.textContent = v.name;
+        var x = document.createElement("button"); x.type = "button"; x.className = "btn small ghost"; x.textContent = "×";
+        x.title = "Forget this view"; x.onclick = function () { var all = load(); all.splice(i, 1); store(all); draw(); };
+        box.append(a, x);
+      });
+    }
+    if (!box || !btn) return;
+    btn.onclick = function () {
+      var name = prompt("Name for this view:"); if (!name) return;
+      var q = new URLSearchParams(new FormData(btn.form)).toString();
+      var all = load(); all.push({name: name.slice(0, 30), q: q}); store(all); draw();
+    };
+    draw();
+  })();
   /* phones: the filters fold away unless one is set */
   (function () { var d = document.querySelector(".filters-m");
     if (d && window.matchMedia("(max-width: 720px)").matches && d.dataset.active === "0") d.open = false; })();

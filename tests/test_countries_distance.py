@@ -95,3 +95,31 @@ def test_a_region_with_a_minimum_score_hides_weaker_jobs_there(monkeypatch, pref
         assert remote.recommendation == berlin.recommendation == Recommendation.PRIORITY
     page = TestClient(app).get("/?applied=1&unreviewed=0&since_days=")
     assert "Berlin ML Engineer" in page.text and ">ML Engineer<" not in page.text
+
+
+def test_selective_filters():
+    with session_scope() as s:
+        good = _job(s, "ML Engineer", "Germany", score=8.6, km=40)
+        good.score_breakdown = {"gap_penalty": 0, "components": {"technical_match": 9}}
+        good.years_experience_required = 2
+        gaps = _job(s, "Data Engineer", "Germany", score=8.4, km=40)
+        gaps.score_breakdown = {"gap_penalty": 1.0, "components": {"technical_match": 9}}
+        weak = _job(s, "Backend Engineer", "Germany", score=8.2, km=40)
+        weak.score_breakdown = {"gap_penalty": 0, "components": {"technical_match": 6}}
+        far = _job(s, "Robotics Engineer", "Germany", score=8.8, km=600)
+        far.score_breakdown = {"gap_penalty": 0, "components": {"technical_match": 9}}
+        senior = _job(s, "Senior ML Engineer", "Germany", score=8.9, km=10)
+        senior.score_breakdown = {"gap_penalty": 0, "components": {"technical_match": 9}}
+        senior.years_experience_required = 7
+    def titles(**params):
+        f = JobFilters.from_params({"applied": "1", "unreviewed": "0", **params}, None, None, ["Germany"])
+        with session_scope() as s:
+            return {j.title for j in search_jobs(s, f)[0]}
+    assert titles(no_gaps="1") == {"ML Engineer", "Backend Engineer", "Robotics Engineer", "Senior ML Engineer"}
+    assert "Backend Engineer" not in titles(strong_match="1")
+    assert "Robotics Engineer" not in titles(max_km="100")
+    assert "Senior ML Engineer" not in titles(max_years="3")
+    assert titles(exclude="senior, robotics") == {"ML Engineer", "Data Engineer", "Backend Engineer"}
+    assert titles(no_gaps="1", strong_match="1", max_km="100", max_years="3") == {"ML Engineer"}
+    page = TestClient(app).get("/").text
+    assert 'name="no_gaps"' in page and ">Strict</a>" in page and "save-view" in page

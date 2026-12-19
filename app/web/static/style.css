@@ -516,3 +516,5 @@ tr.st-none td { color: var(--muted); }
   .week-picker .chk { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; padding: 4px 0; }
   .week-picker .chk small { grid-column: 2; }
 }
+.selective { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); }
+#saved-views { display: inline-flex; flex-wrap: wrap; gap: 4px; }

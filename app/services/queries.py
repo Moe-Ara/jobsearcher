@@ -37,6 +37,13 @@ class JobFilters:
     page: int = 1
     track: str = "main"  # main = career search; side = part-time / temporary (own page)
     research: bool = False  # research positions only (the Research page)
+    # being selective
+    no_gaps: bool = False  # the analysis found no missing must-have
+    strong_match: bool = False  # technical match 8+ in the analysis
+    max_km: float | None = None  # at most this far from home (remote jobs always pass)
+    max_years: float | None = None  # asks for at most this many years of experience (unknown passes)
+    posted_days: int | None = None  # posted (or first seen) in the last N days
+    exclude: str = ""  # comma-separated words: titles containing one are hidden
     extra: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -75,6 +82,12 @@ class JobFilters:
             sort=params.get("sort", "priority"),
             page=max(1, num("page", int) or 1),
             research=params.get("research") == "1",
+            no_gaps=params.get("no_gaps") == "1",
+            strong_match=params.get("strong_match") == "1",
+            max_km=num("max_km"),
+            max_years=num("max_years"),
+            posted_days=num("posted_days", int),
+            exclude=params.get("exclude", "").strip(),
         )
 
 
@@ -103,6 +116,19 @@ def _apply(stmt: Select, f: JobFilters) -> Select:
     conds = [Job.track == f.track]
     if f.research:
         conds.append(research_condition())
+    if f.no_gaps:
+        conds += [Job.fit_score.is_not(None), Job.score_breakdown["gap_penalty"].as_float() == 0]
+    if f.strong_match:
+        conds.append(Job.score_breakdown[("components", "technical_match")].as_float() >= 8)
+    if f.max_km is not None:
+        conds.append(or_(Job.distance_km <= f.max_km, Job.remote_status == "remote"))
+    if f.max_years is not None:
+        conds.append(or_(Job.years_experience_required.is_(None), Job.years_experience_required <= f.max_years))
+    if f.posted_days:
+        conds.append(func.coalesce(Job.date_posted, Job.first_seen) >= utcnow() - timedelta(days=f.posted_days))
+    for word in (w.strip().lower() for w in f.exclude.split(",")):
+        if word:
+            conds.append(~func.lower(Job.title).contains(word, autoescape=True))
     if f.q:
         for term in f.q.lower().split():
             conds.append(Job.search_text.contains(term, autoescape=True))
