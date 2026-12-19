@@ -15,7 +15,6 @@ from app.models import Job, TargetCompany
 from app.services import tasks
 from app.services.analysis import usage_summary
 from app.services.application_notes import get_notes, get_strategy
-from app.services.humanizer import HumanizerUnavailable, humanize
 from app.services.jobs import set_status
 from app.services.links import job_links
 from app.services.manual import ManualIngestError, ingest_manual
@@ -143,20 +142,3 @@ def task_state() -> dict[str, Any]:
     return {k: {kk: str(vv) for kk, vv in v.items()} for k, v in tasks.task_status().items()}
 
 
-class HumanizeIn(BaseModel):
-    text: str = Field(min_length=1, max_length=20000)
-    keep_letter_frame: bool = True
-
-
-@router.post("/humanize")
-def humanize_text(body: HumanizeIn) -> dict[str, Any]:
-    """Synchronous standalone rewrite (local humanizer model). Waits for the GPU if a batch is running."""
-    try:
-        with session_scope() as s:
-            r = humanize(body.text, keep_letter_frame=body.keep_letter_frame, session=s)
-    except HumanizerUnavailable as e:
-        raise HTTPException(503, str(e)) from e
-    except ValueError as e:
-        raise HTTPException(400, str(e)) from e
-    return {"text": r.text, "model": r.model, "chunks": r.chunks, "warnings": r.warnings,
-            "language_fallbacks": r.fallbacks, "duration_ms": r.duration_ms}

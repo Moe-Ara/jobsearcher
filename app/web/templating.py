@@ -208,11 +208,24 @@ def replies_unseen() -> int:
     return value
 
 
+def nav_sections() -> dict[str, bool]:
+    """Which optional sections the menu shows: only what this person switched on (and Agent memory once it has rules)."""
+    try:
+        from app.config_files import get_prefs
+        from app.services.agent_memory import load_rules
+
+        prefs = get_prefs()
+        return {"research": prefs.phd.enabled, "internships": prefs.internships.enabled,
+                "side_jobs": prefs.side_jobs.enabled, "memory": bool(load_rules())}
+    except Exception:  # noqa: BLE001 - the menu must never break a page
+        return {"research": True, "internships": True, "side_jobs": True, "memory": True}
+
+
 REPLY_LABEL = {"rejection": "Rejection", "interview": "Interview", "next_step": "Next step", "received": "Received",
                "other": "Other"}
 
 
 templates.env.globals.update(
-    replies_unseen=replies_unseen, REPLY_LABEL=REPLY_LABEL,
+    replies_unseen=replies_unseen, nav_sections=nav_sections, REPLY_LABEL=REPLY_LABEL,
     asset=asset, is_new=is_new, auth_enabled=auth_enabled, setup_progress=setup_progress, qs=qs, job_links=job_links, ACTIONS=ACTIONS, RELEVANCE_REASONS=RELEVANCE_REASONS, ALL_STATUSES=[s.value for s in JobStatus], EVIDENCE_LABEL=EVIDENCE_LABEL
 )

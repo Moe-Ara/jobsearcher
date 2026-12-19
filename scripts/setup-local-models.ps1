@@ -13,14 +13,13 @@ $screen   = if ($env:LOCAL_SCREEN_MODEL) { $env:LOCAL_SCREEN_MODEL } else { "hf.
 $analysis = if ($env:LOCAL_ANALYSIS_MODEL) { $env:LOCAL_ANALYSIS_MODEL } else { "hf.co/Qwen/Qwen3-14B-GGUF:Q5_K_M" }
 $writer   = if ($env:LOCAL_WRITER_MODEL) { $env:LOCAL_WRITER_MODEL } else { $analysis }
 $editor   = if ($env:LOCAL_GERMAN_EDITOR_MODEL) { $env:LOCAL_GERMAN_EDITOR_MODEL } else { $editorText }
-$humanizer = if ($env:LOCAL_HUMANIZER_MODEL) { $env:LOCAL_HUMANIZER_MODEL } else { "hf.co/jialinyyzz/humanizer:Q6_K" }
 $editorPull = if ($editor -eq $editorText) { $editorSource } else { $editor }
 
 docker compose up -d ollama
 Write-Host "Waiting for Ollama..."
 do { Start-Sleep -Seconds 2; docker compose exec -T ollama ollama list *> $null } until ($LASTEXITCODE -eq 0)
 
-foreach ($model in @($screen, $analysis, $writer, $editorPull, $humanizer) | Select-Object -Unique) {
+foreach ($model in @($screen, $analysis, $writer, $editorPull) | Select-Object -Unique) {
     Write-Host "==> ollama pull $model"
     docker compose exec -T ollama ollama pull $model
     if ($LASTEXITCODE -ne 0) { throw "Pull failed for $model" }

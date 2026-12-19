@@ -474,7 +474,6 @@ class WritingPrefs(BaseModel):
     target_words_min: int = 250
     target_words_max: int = 350
     german_editor_by_default: bool = True
-    humanizer_by_default: bool = False  # optional extra rewrite pass after the style editor
     use_templates: bool = True  # human-written example letters in config/letter_templates/ guide structure and voice
     templates_per_letter: int = 2  # best-matching examples given to the writer (1 = structure only, 2 = + style)
     use_fit_analysis: bool = True  # build letters on the job's strong + transferable matches from the fit analysis

@@ -9,7 +9,7 @@ applications — CV, cover letter and e-mail — that you review and send with o
   (Bundesagentur für Arbeit, Arbeitnow, Reed, Adzuna, Careerjet, Jooble, Workable job board, Berlin Startup Jobs),
   academic boards (academics.de, EURAXESS, jobs.ac.uk — funded PhD positions), and the job-alert e-mails of the sites
   that don't allow automated searches (LinkedIn, Indeed, StepStone, XING, Totaljobs, CWJobs, CV-Library, Glassdoor,
-  Monster, Bayt, GulfTalent, NaukriGulf …). **More → Job sites** shows which site is connected how, per country.
+  Monster, Bayt, GulfTalent, NaukriGulf …). **Job sites** in the menu shows which site is connected how, per country.
 - **Filters** with clear rules you control: countries, seniority, experience, defence employers, gig sites, roles
   reserved for nationals, distance from home (internships and side jobs).
 - **Ranks** every remaining job with an AI fit analysis that may only use facts from your own profile — every match
@@ -18,7 +18,7 @@ applications — CV, cover letter and e-mail — that you review and send with o
   reviewed by an ATS check and a recruiter agent. Nothing is ever sent without your click.
 - **Learns from you**: tell the agent what to change in an application ("too long", "leave out project X", "lead with
   the robotics work") — it revises the letter and CV, keeps job-specific notes, and turns lasting preferences into
-  rules for every future application (**More → Agent memory**, editable).
+  rules for every future application (**What the AI learned** in the menu, editable — it appears once there is a rule).
 - **Private by default**: runs on your computer with local AI models (or a cloud API key, if you prefer). Your CV and
   your search never leave your machine unless you choose a cloud model.
 
@@ -28,20 +28,29 @@ Sources ─► Ingestion ─► Dedup ─► Rule filters ─► AI screening �
 
 ## Quick start
 
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (free). Then, in a terminal:
+
 ```bash
-cp .env.example .env          # optional: cloud API key, mailbox, APP_PASSWORD — see .env.example
+git clone https://github.com/Moe-Ara/jobsearcher.git && cd jobsearcher
+cp .env.example .env          # Windows: copy .env.example .env  (you don't need to edit it)
 docker compose up -d --build
-# open http://localhost:8000 → Setup
 ```
 
-Then open **Setup** and work through the checklist:
+Open **http://localhost:8000**. A setup assistant walks you through everything in about five minutes — no files to edit:
 
-1. **Import your CV** (PDF, Word or text). The AI copies its facts into your profile and master CV; you review both
-   before they are saved. Nothing is invented.
-2. **Say what you are looking for**: countries, roles and keywords, home town, how far you would drive for an
-   internship or a side job.
-3. **Personal details**: your name (signs your letters) and citizenship(s).
-4. Optional: connect the mailbox your job alerts go to, add free Careerjet / Jooble API keys, set a password.
+1. **About you** — your name (signs your letters), where you live (shows how far each job is), citizenship.
+2. **AI helper** — paste an Anthropic or OpenAI key, or use local models on your own graphics card (see below).
+3. **Your CV** — upload it (PDF, Word or text). The AI reads it; you check a plain summary and save. Nothing is invented.
+4. **What you want** — job titles, countries, and which kinds: regular jobs, research positions, internships, side jobs.
+   The menu only shows what you switch on.
+5. **Job alerts** (optional) — pick your mail provider (web.de, GMX, Gmail, Outlook …), enter address and password.
+   JobSearcher only reads; it never sends, moves or deletes mail.
+6. **Password** — needed before you open it on your phone.
+7. **Find my first jobs** — the first matches appear within minutes; after that it searches by itself every few hours.
+
+Run the assistant again any time from **Settings**. Everything it saves lives in `config/` (your profile and search)
+and `data/app-settings.env` (mailbox, AI key, password — never in git). Power users can still use `.env`
+(see `.env.example`); values set in the app win.
 
 Good to know:
 
@@ -51,7 +60,7 @@ Good to know:
   `config/.backups`).
 - **No AI model?** The app still works with a free keyword ranking, clearly labelled. Local models need an NVIDIA GPU
   with ≥ 12 GB (see below); a cloud key works on any machine.
-- **Hosting it?** Set `APP_PASSWORD` in `.env` first — every page and the API then need a sign-in.
+- **Hosting it?** Set a password first (setup assistant or `APP_PASSWORD`) — every page and the API then need a sign-in.
 - Tests: `docker compose run --rm --no-deps -v "$PWD/tests:/app/tests" app python -m pytest -q` · Logs: `docker compose logs -f app`
 
 Without Docker (Python 3.12+):
@@ -73,7 +82,6 @@ The app runs a local multi-model pipeline through an **Ollama** container with N
 | writer | `Qwen/Qwen3-14B-GGUF:Q5_K_M` (non-thinking) | cover-letter drafts and application strategy |
 | editor | `mistral-small-3.1-text:q4_k_s` — `bartowski/mistralai_Mistral-Small-3.1-24B-Instruct-2503-GGUF:Q4_K_S` without its vision projector (fully on a 16 GB GPU, ~3× faster, identical text), 8K context | **GermanStyleEditor**: natural German, no new facts |
 | validator | `Qwen/Qwen3-14B-GGUF:Q5_K_M` (the writer model, thinking on) | factual claim validation and correction of letters |
-| humanizer | `jialinyyzz/humanizer:Q6_K` (Gemma-4-12B fine-tune, raw completion) | optional natural-rewrite pass for letters, and the standalone **Humanize** page |
 
 Download the models once (about 40 GB, stored in the `ollama_models` Docker volume and kept across restarts):
 
@@ -95,7 +103,6 @@ docker compose exec ollama ollama pull hf.co/Qwen/Qwen3-14B-GGUF:Q5_K_M
 docker compose exec ollama ollama pull hf.co/bartowski/mistralai_Mistral-Small-3.1-24B-Instruct-2503-GGUF:Q4_K_S
 # text-only copy of the editor (drops the unused vision projector so the model fits the GPU completely)
 docker compose exec ollama sh -c "ollama show --modelfile 'hf.co/bartowski/mistralai_Mistral-Small-3.1-24B-Instruct-2503-GGUF:Q4_K_S' | awk '/^#/ {next} /^FROM / { if (seen++) next } {print}' > /tmp/Modelfile.text && ollama create mistral-small-3.1-text:q4_k_s -f /tmp/Modelfile.text"
-docker compose exec ollama ollama pull hf.co/jialinyyzz/humanizer:Q6_K
 docker compose up -d
 ```
 
@@ -136,7 +143,7 @@ The **letter strategy** per application (`NONE`, `AI_WITHOUT_PERSONAL_INPUT`, `P
 
 **Fit analysis in letters.** When the job has been analysed, the writer gets its strong matches, its partial/transferable matches and its critical gaps as a delimited `<FIT_ANALYSIS>` block. The strong matches carry the letter. One or two transferable skills are made explicitly visible as an honest bridge: the job's requirement, the related experience from your profile, and why it transfers, e.g. "Mit GitLab CI habe ich noch nicht gearbeitet, aber …". The target skill itself is never claimed. The fact check and the unknown-technology guard accept such disclaimed bridges and check only the experience they rest on. The editor keeps them. The final letter shows **Skills made visible**: which strong and transferable skills appear in the text. Switch it off with `writing.use_fit_analysis: false`.
 
-Every stage (draft, edited, final) is stored with its model, prompt version, timestamps, tokens and latency. **Regenerate** creates a new version and never overwrites older ones. The page offers **Copy final letter**, **Run German style editor**, **Run humanizer** and **View factual validation**.
+Every stage (draft, edited, final) is stored with its model, prompt version, timestamps, tokens and latency. **Regenerate** creates a new version and never overwrites older ones. The page offers **Copy final letter**, **Run German style editor** and **View factual validation**.
 
 ## Letter templates (human-written examples)
 
@@ -150,28 +157,12 @@ What the models take from templates and what they don't:
 
 Settings: `writing.use_templates`, `writing.templates_per_letter` (default 2) in `preferences.yaml`.
 
-## Humanizer
-
-An optional rewrite pass with [`jialinyyzz/humanizer`](https://huggingface.co/jialinyyzz/humanizer) (Gemma-4-12B fine-tune, Apache-2.0, Q6_K ≈ 10 GB). It was the strongest humanizer on Hugging Face when this was built. No German-specific humanizer of comparable quality exists; the German candidates are small, old paraphrasers. The model was trained on English and Chinese, so German output is guarded:
-- It is a completion model. It is called in raw mode (`/api/generate`) with the exact training prompt and the authors' samplers (`preferences.yaml` → `local_llm.roles.humanizer`: temperature 1.0, top_p 0.95, top_k 0, min_p 0, repeat_penalty 1.0). Don't change these.
-- Text is rewritten in chunks of ~350 words. Salutation and closing of letters stay unchanged.
-- A paragraph that comes back in another language is replaced by the original and reported.
-- Numbers and technical terms that disappear or appear are listed as warnings.
-- In letters, the humanized text always goes through the normal factual validation afterwards. The validator is the writer model (Qwen3-14B), never the humanizer.
-
-Use it in one of three ways:
-- **Letters:** tick **Humanizer pass** when generating (draft → editor → humanized → final), or press **Run humanizer** on an existing final letter. Default off: `writing.humanizer_by_default` in `preferences.yaml`.
-- **Standalone:** the **Humanize** page in the nav bar. Paste any text, then copy the result and its warnings.
-- **API:** `POST /api/humanize` with `{"text": "...", "keep_letter_frame": true}`.
-
-Disable it with `LOCAL_HUMANIZER_ENABLED=false`. It is local-only (no cloud fallback) and never used for screening or analysis.
-
 ## On your phone
 
-The pages adapt to a phone: a bottom tab bar (Jobs, Applications, Replies, Report, More), filters that fold away,
+The pages adapt to a phone: a bottom tab bar (Jobs, Applications, Replies, Research or Report, More), filters that fold away,
 swipeable number tiles and thumb-sized buttons. To open it from your phone on the same Wi-Fi:
 
-1. Set a sign-in password in `.env`: `APP_PASSWORD=…` (the app then asks for it on every device).
+1. Set a sign-in password (setup assistant → Password; the app then asks for it on every device).
 2. Open it to your home network: `BIND_ADDRESS=0.0.0.0` in `.env`, then `docker compose up -d app`.
 3. On the phone, open `http://<your PC's IP>:8000` and sign in. In the browser menu, *Add to Home Screen* gives it an
    app icon and a full-screen window.
@@ -200,13 +191,13 @@ Outside your home network, use a private VPN such as Tailscale rather than openi
 
 ## First steps
 
-1. **Setup → Import your CV.** Your profile (`config/profile.yaml`) is the only source of truth the AI may use about
+1. **Settings → Import your CV.** Your profile (`config/profile.yaml`) is the only source of truth the AI may use about
    you. After the import, check how skills are grouped (professional / academic / project / listed), your years of
    experience, and your languages.
-2. **Setup → What you are looking for** covers the everyday settings; **All preferences (advanced)** opens
+2. **Settings → What you are looking for** covers the everyday settings; **All preferences (advanced)** opens
    `config/preferences.yaml` (filters, defence lists, scoring weights, LLM budget) in the browser.
-3. **More → Job sources**: 130+ sources are pre-seeded from `config/companies.yaml`. Add your own by pasting a careers
-   URL on **More → Add a job**.
+3. **Company pages**: 130+ sources are pre-seeded from `config/companies.yaml`. Add your own by pasting a careers
+   URL on **Add a job**.
 4. **Jobs**: the default view is *unreviewed jobs from the last 7 days, best match first*.
 
 ## Configuration
@@ -219,11 +210,11 @@ and keep the previous version in `config/.backups`).
 | File | What |
 |---|---|
 | `.env` | Secrets and runtime settings: LLM provider/keys/models, IMAP, `APP_PASSWORD`, job-platform API keys (`CAREERJET_API_KEY`, `JOOBLE_API_KEY`, `REED_API_KEY`, `ADZUNA_APP_ID`/`ADZUNA_APP_KEY`). Git-ignored. See `.env.example`. |
-| `config/profile.yaml` | Your candidate profile: education, experience, skills by evidence level, languages, citizenship(s), career goals. Filled by Setup → Import your CV. |
+| `config/profile.yaml` | Your candidate profile: education, experience, skills by evidence level, languages, citizenship(s), career goals. Filled by the setup assistant (Your CV). |
 | `config/cv.yaml` | Your master CV — every tailored CV is selected from it. Filled by the CV import. |
 | `config/preferences.yaml` | Countries, home town, search terms, hard filters, defence exclusion, scoring, scheduler, LLM budget, letters, e-mail parsers. |
 | `config/companies.yaml` | Job sources (companies' job boards, platforms, academic boards) — imported once, then managed in the UI. |
-| `config/agent_memory.yaml` | What the application agent learned from your feedback (More → Agent memory). |
+| `config/agent_memory.yaml` | What the application agent learned from your feedback (menu: What the AI learned). |
 | `config/letter_templates/` | Your own human-written cover letters (structure and voice only). |
 
 Tests never read your `config/`: they run against a fictional candidate in `tests/fixtures/config/`.

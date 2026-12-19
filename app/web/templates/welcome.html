@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block title %}Set up · JobSearcher{% endblock %}
+{% block content %}
+<div class="wizard">
+  <ol class="wizard-steps" aria-label="Setup steps">
+    {% for key, label in steps %}
+    <li class="{{ 'on' if key == step else ('done' if loop.index0 < index) }}"><a href="/welcome?step={{ key }}"><span>{{ loop.index }}</span>{{ label }}</a></li>
+    {% endfor %}
+  </ol>
+
+  <section class="panel wizard-card">
+  {% if step == 'start' %}
+    <h1>Welcome to JobSearcher</h1>
+    <p class="lead">JobSearcher looks for jobs for you every day, ranks them by how well they fit you, and helps you write the application.</p>
+    <ul class="wizard-points">
+      <li><b>Finds jobs</b> on company career pages, job platforms and in your job alert e-mails.</li>
+      <li><b>Ranks them</b> from 1 to 10 against your CV, so the best ones are on top.</li>
+      <li><b>Writes a tailored CV and cover letter</b> for the jobs you choose.</li>
+      <li><b>Keeps track</b> of where you applied and which employers replied.</li>
+    </ul>
+    <p class="muted">Setup takes about 5 minutes. You can skip any step and come back later under <b>Settings</b>.</p>
+    <div class="wizard-nav"><span></span><a class="btn primary big" href="/welcome?step=you">Let's start</a></div>
+
+  {% elif step == 'you' %}
+    <h1>About you</h1>
+    <p class="lead">Your name signs your letters. Your home town lets JobSearcher show how far away each job is.</p>
+    <form method="post" action="/welcome/you" class="setup-form">
+      <label>Your full name<input name="name" value="{{ prefs.writing.applicant_name }}" autocomplete="name" required placeholder="e.g. Maria Schmidt"></label>
+      <label>Where you live (postcode and town)<input name="home" value="{{ home }}" placeholder="e.g. 10115 Berlin" autocomplete="postal-code"></label>
+      <label>Your citizenship(s) <small class="muted">— some jobs need a work permit; separate several with commas</small>
+        <input name="citizenships" value="{{ profile.citizenships|join(', ') }}" placeholder="e.g. German"></label>
+      <label class="chk"><input type="checkbox" name="enrolled" value="1" {{ 'checked' if profile.enrolled_student }}> I am enrolled as a student (shows student jobs)</label>
+      <div class="wizard-nav"><a class="btn" href="/welcome?step=start">Back</a><button class="btn primary big">Save and continue</button></div>
+    </form>
+
+  {% elif step == 'ai' %}
+    <h1>The AI helper</h1>
+    <p class="lead">An AI reads your CV, judges how well each job fits you, and drafts your letters.</p>
+    {% if has_ai %}
+      <p class="flash ok"><b>Ready.</b> {{ 'JobSearcher uses the AI models on this computer — nothing leaves your machine.' if ai_local and not ai_cloud else 'An AI service is connected.' }}</p>
+    {% else %}
+      <p class="flash warn"><b>No AI connected yet.</b> Jobs can still be found, but they are only ranked by keywords and no letters can be written.</p>
+    {% endif %}
+    <form method="post" action="/welcome/ai" class="setup-form">
+      <label>{{ 'Use a different' if has_ai else 'Paste an' }} AI key (optional)
+        <input name="api_key" type="password" autocomplete="off" placeholder="sk-ant-… (Anthropic) or sk-… (OpenAI)"></label>
+      <details class="muted"><summary>Where do I get a key?</summary>
+        <p>Create an account at <b>console.anthropic.com</b> (Claude) or <b>platform.openai.com</b>, add a few euros of credit, and copy the key shown under “API keys”.
+        A month of daily job searching usually costs a few euros. <br>Prefer everything on your own computer? Run <code>scripts/setup-local-models</code> once (needs a graphics card) — see the README.</p>
+      </details>
+      <div class="wizard-nav"><a class="btn" href="/welcome?step=you">Back</a><button class="btn primary big">Save and continue</button></div>
+    </form>
+
+  {% elif step == 'cv' %}
+    <h1>Your CV</h1>
+    {% if importing %}
+      <p class="lead">Reading your CV… {{ import_state.stage or '' }}</p>
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="muted">This takes 1–3 minutes. This page refreshes by itself.</p>
+      <script>setTimeout(function () { location.reload(); }, 8000);</script>
+    {% elif draft %}
+      <p class="lead">This is what the AI read from your CV. Does it look right?</p>
+      {% if draft.raw %}
+        <p class="flash warn">The draft could not be shown nicely — please check it under Settings → Your CV.</p>
+      {% else %}
+      <dl class="draft-summary">
+        <dt>Name</dt><dd>{{ draft.name or '—' }}</dd>
+        <dt>Headline</dt><dd>{{ draft.headline or '—' }}</dd>
+        {% if draft.years is not none %}<dt>Experience</dt><dd>about {{ draft.years }} years</dd>{% endif %}
+        <dt>Jobs</dt><dd>{% for j in draft.jobs %}<div>{{ j }}</div>{% else %}—{% endfor %}</dd>
+        <dt>Education</dt><dd>{% for e in draft.education %}<div>{{ e }}</div>{% else %}—{% endfor %}</dd>
+        <dt>Skills</dt><dd class="chips">{% for s in draft.skills %}<span class="chip">{{ s }}</span>{% else %}—{% endfor %}</dd>
+      </dl>
+      {% endif %}
+      <form method="post" action="/setup/cv/save" class="setup-form">
+        <input type="hidden" name="back" value="/welcome?step=cv">
+        <textarea name="profile_yaml" hidden>{{ draft.drafts['profile.yaml'] }}</textarea>
+        <textarea name="cv_yaml" hidden>{{ draft.drafts['cv.yaml'] }}</textarea>
+        <div class="wizard-nav">
+          <button class="btn" formaction="/setup/cv/discard" formnovalidate>No, read it again</button>
+          <button class="btn primary big">Yes, save it</button>
+        </div>
+      </form>
+      <p class="muted small">Something small wrong? Save it anyway and fix it later under <a href="/setup#cv">Settings → Your CV</a>.</p>
+    {% else %}
+      <p class="lead">Upload your CV. JobSearcher learns your skills and experience from it — everything stays on this computer.</p>
+      {% if import_state.error %}<p class="flash bad">The last try failed: {{ import_state.error }}</p>{% endif %}
+      {% if not has_ai %}<p class="flash warn">Reading a CV needs the AI helper. <a href="/welcome?step=ai">Connect it first</a>.</p>{% endif %}
+      <form method="post" action="/setup/cv" enctype="multipart/form-data" class="setup-form">
+        <input type="hidden" name="back" value="/welcome?step=cv">
+        <label class="dropzone"><input type="file" name="file" accept=".pdf,.docx,.txt,.md" required>
+          <b>Choose your CV file</b><small class="muted">PDF, Word or text</small></label>
+        <div class="wizard-nav"><a class="btn" href="/welcome?step=ai">Back</a>
+          <span><a class="btn ghost" href="/welcome?step=goals">Skip</a> <button class="btn primary big" {{ 'disabled' if not has_ai }}>Read my CV</button></span></div>
+      </form>
+    {% endif %}
+
+  {% elif step == 'goals' %}
+    <h1>What are you looking for?</h1>
+    <form method="post" action="/welcome/goals" class="setup-form">
+      <fieldset><legend>Which kinds of positions?</legend>
+        <label class="chk"><input type="checkbox" checked disabled> Regular jobs</label>
+        <label class="chk"><input type="checkbox" name="kinds" value="research" {{ 'checked' if prefs.phd.enabled }}> Research positions (PhD, research associate)</label>
+        <label class="chk"><input type="checkbox" name="kinds" value="internships" {{ 'checked' if prefs.internships.enabled }}> Internships</label>
+        <label class="chk"><input type="checkbox" name="kinds" value="side_jobs" {{ 'checked' if prefs.side_jobs.enabled }}> Side jobs (part-time, student jobs)</label>
+      </fieldset>
+      <label>Job titles to search for <small class="muted">— one per line</small>
+        <textarea name="roles" rows="5" placeholder="e.g.&#10;Accountant&#10;Bookkeeper">{{ prefs.search.queries|join('\n') }}</textarea></label>
+      <fieldset><legend>Which countries?</legend>
+        <div class="chk-grid">{% for c in countries %}
+          <label class="chk"><input type="checkbox" name="countries" value="{{ c }}" {{ 'checked' if c in prefs.locations.target_countries }}> {{ c }}</label>{% endfor %}</div>
+        <label>Others <small class="muted">— comma separated</small><input name="other_countries" value="{{ prefs.locations.target_countries|reject('in', countries)|join(', ') }}"></label>
+      </fieldset>
+      <label>Hide jobs that ask for more than
+        <span><input class="num" name="max_years" type="number" min="0" max="40" value="{{ prefs.hard_filters.max_years_experience_required }}"> years of experience</span></label>
+      <div class="wizard-nav"><a class="btn" href="/welcome?step=cv">Back</a><button class="btn primary big">Save and continue</button></div>
+    </form>
+
+  {% elif step == 'mail' %}
+    <h1>Job alert e-mails <span class="pill">optional</span></h1>
+    <p class="lead">Do you get job alerts from LinkedIn, Indeed, StepStone or similar? JobSearcher can read them, and it also notices when employers reply to you.</p>
+    {% if settings.imap_configured %}<p class="flash ok">Connected: {{ settings.imap_user }}{% if imap.ok is false %} — but the last check failed: {{ imap.error }}{% endif %}</p>{% endif %}
+    <form method="post" action="/welcome/mail" class="setup-form">
+      <label>Your e-mail provider
+        <select name="provider" id="mail-provider">
+          {% for key in providers %}<option value="{{ key }}" {{ 'selected' if settings.imap_host == providers[key][0] }}>{{ {'web.de': 'web.de', 'gmx': 'GMX', 'gmail': 'Gmail', 'outlook': 'Outlook / Hotmail', 't-online': 'T-Online', 'icloud': 'iCloud', 'yahoo': 'Yahoo'}[key] }}</option>{% endfor %}
+          <option value="other">Other</option>
+        </select></label>
+      {% for key, v in providers.items() %}<p class="hint muted" data-for="{{ key }}" hidden>{{ v[1] }}</p>{% endfor %}
+      <label data-for="other" hidden>Mail server (IMAP)<input name="host" placeholder="imap.example.com"></label>
+      <label>E-mail address<input name="address" type="email" autocomplete="email" value="{{ settings.imap_user or '' }}"></label>
+      <label>Password <small class="muted">— or the app password from the hint above</small><input name="password" type="password" autocomplete="off"></label>
+      <p class="muted small">JobSearcher only reads your mail. It never sends, deletes or moves anything.</p>
+      <div class="wizard-nav"><a class="btn" href="/welcome?step=goals">Back</a>
+        <span><a class="btn ghost" href="/welcome?step=access">Skip</a> <button class="btn primary big">Connect</button></span></div>
+    </form>
+    <script>
+      (function () {
+        var sel = document.getElementById("mail-provider");
+        function show() { document.querySelectorAll("[data-for]").forEach(function (el) { el.hidden = el.dataset.for !== sel.value; }); }
+        sel.addEventListener("change", show); show();
+      })();
+    </script>
+
+  {% elif step == 'access' %}
+    <h1>Password and phone</h1>
+    <p class="lead">A password keeps others on your network out. You need one to open JobSearcher on your phone.</p>
+    {% if has_password %}<p class="flash ok">A password is set. Leave the fields empty to keep it.</p>{% endif %}
+    <form method="post" action="/welcome/access" class="setup-form">
+      <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8"></label>
+      <label>Repeat it<input name="repeat" type="password" autocomplete="new-password"></label>
+      <details class="muted"><summary>How do I open it on my phone?</summary>
+        <p>Your phone must be on the same Wi-Fi. Open the browser on the phone and type this computer's address followed by <code>:8000</code>
+        (for example <code>http://192.168.1.20:8000</code>; on Windows, <code>ipconfig</code> shows the address as “IPv4”). Then choose “Add to Home screen”.</p>
+      </details>
+      <div class="wizard-nav"><a class="btn" href="/welcome?step=mail">Back</a><button class="btn primary big">Save and continue</button></div>
+    </form>
+
+  {% elif step == 'done' %}
+    <h1>You're all set</h1>
+    <ul class="setup-steps">
+      {% for s in checklist if s.key in ('profile', 'cv', 'search', 'personal', 'ai', 'email', 'security') %}
+      <li class="{{ 'done' if s.done else ('todo' if s.required else 'optional') }}"><span class="setup-mark">{{ '✓' if s.done else ('!' if s.required else '–') }}</span>
+        <b>{{ s.title }}</b><small class="muted">{{ s.detail }}</small></li>
+      {% endfor %}
+    </ul>
+    <p class="muted">JobSearcher now checks for new jobs every few hours by itself. Change anything later under <b>Settings</b>.</p>
+    <form method="post" action="/welcome/start"><div class="wizard-nav"><a class="btn" href="/welcome?step=access">Back</a><button class="btn primary big">Find my first jobs</button></div></form>
+  {% endif %}
+  </section>
+</div>
+{% endblock %}

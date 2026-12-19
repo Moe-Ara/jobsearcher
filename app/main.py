@@ -16,7 +16,7 @@ from app.db import run_migrations
 from app.scheduler import start_scheduler, stop_scheduler
 from app.services.companies import seed_if_empty
 from app.settings import get_settings
-from app.web import api, applications, auth, replies, routes, setup
+from app.web import api, applications, auth, replies, routes, setup, welcome
 from app.web.templating import STATIC_DIR
 
 
@@ -38,7 +38,7 @@ async def lifespan(_app: FastAPI):
     seed_if_empty()
     from app.services import tasks
 
-    tasks.recover_interrupted()  # letter/humanize runs killed by the last restart → shown as failed, not lost silently
+    tasks.recover_interrupted()  # letter runs killed by the last restart → shown as failed, not lost silently
     from app.services.application_agent import mark_interrupted
 
     mark_interrupted()  # application-agent runs killed by the last restart → package marked failed
@@ -60,6 +60,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 app.include_router(auth.router)
 app.include_router(routes.router)
 app.include_router(setup.router)
+app.include_router(welcome.router)
 app.include_router(applications.router)
 app.include_router(replies.router)
 app.include_router(api.router)

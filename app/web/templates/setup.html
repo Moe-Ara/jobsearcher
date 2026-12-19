@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Setup · JobSearcher{% endblock %}
+{% block title %}Settings · JobSearcher{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>Setup</h1>
+    <h1>Settings</h1>
     <p class="sub">Everything JobSearcher needs to find, rank and apply for jobs for you — {{ done }} of {{ total }} essentials done.</p>
   </div>
+  <a class="btn primary" href="/welcome">Run the setup assistant again</a>
 </div>
 
 <div class="setup-progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ total }}" aria-valuenow="{{ done }}">

@@ -82,8 +82,7 @@ def test_model_routing_disabled_roles_and_cloud():
     assert with_fallback.target(Role.SCREEN).fallback.provider is cloud
     assert with_fallback.target(Role.SCREEN).fallback.model == "cloud-cheap"
     cloud_only = build_setup(settings(local_llm_enabled=False), get_prefs(), local=None, cloud=cloud, cloud_models=("s", "c"))
-    assert {cloud_only.target(r).provider.name for r in Role if r != Role.HUMANIZER} == {"cloud"}
-    assert cloud_only.target(Role.HUMANIZER) is None  # local-only role: no cloud equivalent
+    assert {cloud_only.target(r).provider.name for r in Role} == {"cloud"}
 
 
 def test_validator_defaults_to_writer_model():

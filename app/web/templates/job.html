@@ -184,7 +184,6 @@
             <option value="none">None (built-in structure)</option>
             {% for t in templates %}<option value="{{ t.id }}">{{ t.title }} ({{ t.language }})</option>{% endfor %}
           </select></label>{% endif %}
-        {% if humanizer %}<label class="chk" title="Extra natural-rewrite pass with a dedicated model, followed by the normal factual validation"><input type="checkbox" name="use_humanizer" value="1" {{ 'checked' if humanizer_default }}> Humanizer pass</label>{% endif %}
         </p>
         {% endif %}
       </form>
@@ -196,7 +195,7 @@
         <span class="muted">Set automatically when a letter is generated; choose “Written by me” if you send your own. Kept for later comparison with responses.</span>
       </form>
       {% if writer %}
-      <p class="muted small" title="{{ writer.label }}{% if editor %} · {{ editor.label }}{% endif %}{% if humanizer %} · {{ humanizer.label }}{% endif %}">Written by {{ writer.model|short_model }}{% if editor %}, German edit by {{ editor.model|short_model }}{% endif %}{% if humanizer %}, optional humanizer{% endif %}{% if writer.is_local %} — all on your machine{% endif %}. Nothing is ever sent or submitted.</p>
+      <p class="muted small" title="{{ writer.label }}{% if editor %} · {{ editor.label }}{% endif %}">Written by {{ writer.model|short_model }}{% if editor %}, German edit by {{ editor.model|short_model }}{% endif %}{% if writer.is_local %} — all on your machine{% endif %}. Nothing is ever sent or submitted.</p>
       {% if fit %}<p class="muted small">The letter builds on the fit analysis: {{ fit.strong|length }} strong match{{ 'es' if fit.strong|length != 1 }} as the core, and {{ fit.transferable|length }} transferable/partial skill{{ 's' if fit.transferable|length != 1 }}, 1–2 of them bridged explicitly (“the posting asks for X, my Y transfers because …”).</p>
       {% elif a is none %}<p class="muted small">Tip: analyse the job first, and the letter will build on its strong and transferable matches.</p>{% endif %}
       {% endif %}
@@ -257,9 +256,6 @@
               <button class="btn" type="button" onclick="navigator.clipboard.writeText(document.getElementById('letter-{{ final.id }}').innerText).then(()=>{this.textContent='Copied ✓'})">Copy final letter</button>
               {% if editor and g.language == 'de' and g.draft and loop.first %}
               <form method="post" action="/jobs/{{ job.id }}/letters/{{ g.draft.id }}/edit" class="inline"><button class="btn" type="submit" {{ 'disabled' if letter_running }}>Run German style editor</button></form>
-              {% endif %}
-              {% if humanizer and loop.first %}
-              <form method="post" action="/jobs/{{ job.id }}/letters/{{ final.id }}/humanize" class="inline"><button class="btn" type="submit" title="Rewrite this final letter with the humanizer model, then validate it again" {{ 'disabled' if letter_running }}>Run humanizer</button></form>
               {% endif %}
             </div>
             {% if v.coverage %}

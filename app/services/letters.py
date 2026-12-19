@@ -1,7 +1,7 @@
 """Application material: cover-letter pipeline. Runs ONLY on an explicit user action (Generate / Regenerate / editor
 button). Status changes never trigger it.
 
-  writer (Qwen3-14B)  →  [German style editor (Mistral Small 3.1), optional]  →  [humanizer, optional]
+  writer (Qwen3-14B)  →  [German style editor (Mistral Small 3.1), optional]
                       →  factual validation (+ correction, + deterministic removal)
 Every stage is stored as its own ApplicationDocument row (draft / edited / humanized / final); nothing is overwritten.
 Local GPU work is done under GPU_LOCK so a running batch can't interleave model swaps with this pipeline.
@@ -54,8 +54,6 @@ from app.services.evidence import (
     split_sentences,
 )
 from app.models import ApplicationDocument, Job, utcnow
-from app.services.humanizer import PROMPT_VERSION as HUMANIZER_VERSION
-from app.services.humanizer import HumanizerUnavailable, humanize
 from app.services import tasks
 from app.services.application_notes import NOTE_FIELDS, PersonalNotes, get_notes, notes_block, record_generation, strategy_for
 from app.services.letter_quality import assess
@@ -917,9 +915,9 @@ def _finalize(session: Session, setup: LLMSetup, job: Job, source: ApplicationDo
 
 
 def generate_letter(job_id: int, language: str | None = None, use_editor: bool | None = None,
-                    setup: LLMSetup | None = None, use_humanizer: bool | None = None,
+                    setup: LLMSetup | None = None,
                     template: str | None = None, research: str = "", personalization_review: bool = True) -> str:
-    """Draft → (German editor) → (humanizer) → validated final. Returns the new group id. Never runs implicitly.
+    """Draft → (German editor) → validated final. Returns the new group id. Never runs implicitly.
     template: None/'auto' = best-matching human-written templates, 'none' = no templates, else a template id."""
     setup = setup or get_llm()
     writer = setup.target(Role.WRITER)
@@ -928,7 +926,7 @@ def generate_letter(job_id: int, language: str | None = None, use_editor: bool |
     prefs, profile = get_prefs(), get_profile()
     editor = setup.target(Role.EDITOR)
 
-    with _gpu_guard(writer, editor, setup.target(Role.HUMANIZER)):
+    with _gpu_guard(writer, editor):
         with session_scope() as s:
             job = s.get(Job, job_id)
             if job is None:
@@ -1002,10 +1000,6 @@ def generate_letter(job_id: int, language: str | None = None, use_editor: bool |
         wants_editor = prefs.writing.german_editor_by_default if use_editor is None else use_editor
         if lang == "de" and wants_editor and editor is not None:
             last_id, base = _edit_stage(job_id, draft_id, setup)
-        wants_humanizer = prefs.writing.humanizer_by_default if use_humanizer is None else use_humanizer
-        if wants_humanizer and setup.target(Role.HUMANIZER) is not None:
-            last_id = _humanize_stage(job_id, last_id, setup)
-        # Validation reuses the last *instruction* model (editor or writer): the humanizer can't fact-check.
         with session_scope() as s:
             _finalize(s, setup, s.get(Job, job_id), s.get(ApplicationDocument, last_id), base,
                       personalization_review=personalization_review)
@@ -1041,63 +1035,6 @@ def _edit_stage(job_id: int, source_document_id: int, setup: LLMSetup) -> tuple[
             prompt_version=EDITOR_DE_VERSION + ("+templates" if templates else ""), calls=[res], meta={},
         )
         return edited.id, res.target
-
-
-def _humanize_stage(job_id: int, source_document_id: int, setup: LLMSetup) -> int:
-    """Humanizer rewrite → committed 'humanized' row (salutation/closing kept, drift reported in meta)."""
-    target = setup.target(Role.HUMANIZER)
-    with _gpu_guard(target), session_scope() as s:
-        job, source = s.get(Job, job_id), s.get(ApplicationDocument, source_document_id)
-        if job is None or source is None or source.job_id != job_id:
-            raise LetterError("Letter version not found")
-        try:
-            result = humanize(source.content, keep_letter_frame=True, setup=setup, session=s, job_id=job.id)
-        except HumanizerUnavailable as e:
-            raise LetterError(str(e)) from e
-        content = normalize_letter(result.text)
-        doc = ApplicationDocument(
-            job_id=job.id, group_id=source.group_id, stage="humanized", language=source.language,
-            subject=source.subject, content=content, source_document_id=source.id, provider=target.provider.name,
-            model=result.model, prompt_version=HUMANIZER_VERSION,
-            meta={"word_count": word_count(content), "humanizer_warnings": result.warnings, "chunks": result.chunks,
-                  "language_fallbacks": result.fallbacks, "humanized_stage": source.stage},
-            input_tokens=result.input_tokens, output_tokens=result.output_tokens, cost_usd=0.0,
-            duration_ms=result.duration_ms,
-        )
-        s.add(doc)
-        s.flush()
-        return doc.id
-
-
-def _validation_base(setup: LLMSetup, source_stage: str) -> RoleTarget:
-    """Instruction model that validates a humanized letter: the editor for edited letters, else the writer."""
-    base = (setup.target(Role.EDITOR) if source_stage in ("edited", "final") else None) or setup.target(Role.WRITER) \
-        or setup.target(Role.EDITOR)
-    if base is None:
-        raise LetterError("No instruction model available for factual validation")
-    return base
-
-
-def run_humanizer(job_id: int, source_document_id: int, setup: LLMSetup | None = None) -> int:
-    """Humanizer pass on an existing letter version → new 'humanized' + 'final' rows in the same group."""
-    setup = setup or get_llm()
-    target = setup.target(Role.HUMANIZER)
-    if target is None:
-        raise LetterError("Humanizer is not configured (LOCAL_LLM_ENABLED + LOCAL_HUMANIZER_ENABLED)")
-    with session_scope() as s:
-        source = s.get(ApplicationDocument, source_document_id)
-        if source is None or source.job_id != job_id:
-            raise LetterError("Letter version not found")
-        source_stage = source.stage
-        if source_stage == "final":  # a final's own source tells whether it came from the editor
-            parent = s.get(ApplicationDocument, source.source_document_id) if source.source_document_id else None
-            source_stage = parent.stage if parent else "draft"
-    base = _validation_base(setup, source_stage)
-    with _gpu_guard(target, base):
-        humanized_id = _humanize_stage(job_id, source_document_id, setup)
-        with session_scope() as s:
-            final = _finalize(s, setup, s.get(Job, job_id), s.get(ApplicationDocument, humanized_id), base)
-            return final.id
 
 
 def run_editor(job_id: int, source_document_id: int, setup: LLMSetup | None = None) -> int:

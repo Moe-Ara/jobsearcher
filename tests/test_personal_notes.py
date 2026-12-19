@@ -470,9 +470,3 @@ def test_filler_verbs_are_not_vacancy_references():
                           requirements="", responsibilities="")
     terms = job_reference_terms("Ich arbeite gern an Steuergeräten und entwickeln macht Spaß.", job, "")
     assert "steuergeräten" in terms and "arbeiten" not in terms
-
-
-def test_humanize_page_polls_instead_of_reloading(monkeypatch):
-    monkeypatch.setattr(tasks, "is_running", lambda name: name == "humanize")
-    page = TestClient(app).get("/humanize").text
-    assert 'http-equiv="refresh"' not in page and 'fetch("/api/tasks")' in page

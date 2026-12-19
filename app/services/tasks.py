@@ -22,7 +22,7 @@ _current = threading.local()  # name of the task running in this thread (for pro
 
 # User-started long runs are tracked on disk too: if the app restarts mid-run, the next start reports the run as
 # interrupted instead of it silently vanishing (task state is otherwise in memory only).
-TRACKED_PREFIXES = ("letter-", "humanize", "apply-", "bulk-")
+TRACKED_PREFIXES = ("letter-", "apply-", "bulk-")
 _state_lock = threading.Lock()
 
 

@@ -13,7 +13,7 @@ os.environ["SCHEDULER_ENABLED"] = "false"
 os.environ["CONFIG_DIR"] = str(Path(__file__).parent / "fixtures" / "config")
 # The suite never depends on your .env: every setting the tests assume is set here (environment beats .env).
 os.environ["LOCAL_LLM_ENABLED"] = "true"  # local model roles configured (never called: tests use a fake provider)
-for _role in ("SCREEN", "ANALYSIS", "WRITER", "GERMAN_EDITOR", "HUMANIZER"):
+for _role in ("SCREEN", "ANALYSIS", "WRITER", "GERMAN_EDITOR"):
     os.environ[f"LOCAL_{_role}_ENABLED"] = "true"
 os.environ["CLOUD_FALLBACK_ENABLED"] = "false"
 for _key in ("APP_PASSWORD", "CAREERJET_API_KEY", "JOOBLE_API_KEY", "REED_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY",

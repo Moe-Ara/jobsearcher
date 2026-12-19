@@ -357,10 +357,6 @@ local_llm:
     writer: {num_ctx: 12288, keep_alive: 10m, temperature: 0.7, top_p: 0.8, think: false, max_tokens: 2000}
     editor: {num_ctx: 8192, keep_alive: 3m, temperature: 0.4, think: null, max_tokens: 2000}
     validator: {num_ctx: 8192, keep_alive: 3m, temperature: 0.0, think: true, max_tokens: 6000}     # reasoning makes the fact check stricter (Qwen3; ignored by Mistral)
-    # Humanizer: a dedicated text-completion model. Its authors require exactly these samplers (no top-k/min-p,
-    # no repetition penalty) and an 8K context for instruction + draft + rewrite.
-    humanizer: {num_ctx: 8192, keep_alive: 3m, temperature: 1.0, top_p: 0.95, top_k: 0, min_p: 0, repeat_penalty: 1.0, 
-        think: null, max_tokens: 2048}
   # Set analysis.think: true for Qwen3 reasoning on fit analysis (slower; raise max_tokens to ~8000).
 
 # Application material (cover letters). Generated ONLY by an explicit button on the job page — never by status changes.
@@ -368,7 +364,6 @@ writing:
   target_words_min: 250
   target_words_max: 350
   german_editor_by_default: true
-  humanizer_by_default: false   # extra natural-rewrite pass (humanizer model) after the style editor
   use_templates: true           # learn structure + voice from your human-written letters (Templates page / config/letter_templates/)
   templates_per_letter: 2       # best-matching templates per letter: example 1 sets the structure, more add style
   use_fit_analysis: true        # letters build on the job's strong matches and make transferable skills visible

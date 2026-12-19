@@ -51,13 +51,10 @@ class Settings(BaseSettings):
     local_writer_model: str = "hf.co/Qwen/Qwen3-14B-GGUF:Q5_K_M"
     local_german_editor_model: str = "mistral-small-3.1-text:q4_k_s"  # text-only copy, see scripts/setup-local-models
     local_validator_model: str = ""  # empty = the writer model (fast, fits fully in VRAM)
-    # Optional "humanizer" rewrite pass (dedicated completion model; English/Chinese-trained, German tested separately)
-    local_humanizer_model: str = "hf.co/jialinyyzz/humanizer:Q6_K"
     local_screen_enabled: bool = True
     local_analysis_enabled: bool = True
     local_writer_enabled: bool = True
     local_german_editor_enabled: bool = True
-    local_humanizer_enabled: bool = True
     # When a local call fails, retry it on the configured cloud provider (Anthropic / OpenAI-compatible).
     cloud_fallback_enabled: bool = False
 
@@ -90,11 +87,45 @@ _current: Settings | None = None
 _lock = threading.Lock()
 
 
+def app_settings_path() -> Path:
+    """Settings saved from the app itself (Welcome / Settings pages: mailbox, AI key, password) — next to your data,
+    never in git. They win over .env, so what you set in the app is what counts."""
+    import os
+
+    return Path(os.environ.get("DATA_DIR") or PROJECT_ROOT / "data") / "app-settings.env"
+
+
+def _app_overrides() -> dict[str, str]:
+    from dotenv import dotenv_values
+
+    path = app_settings_path()
+    if not path.is_file():
+        return {}
+    return {k.lower(): v for k, v in dotenv_values(path).items() if v not in (None, "") and k.lower() in Settings.model_fields}
+
+
+def save_app_settings(values: dict[str, str | None]) -> Settings:
+    """Store settings entered in the app (KEY: value; empty or None removes the key) and apply them at once."""
+    from dotenv import dotenv_values
+
+    path = app_settings_path()
+    current = {k: v for k, v in (dotenv_values(path).items() if path.is_file() else []) if v}
+    for key, value in values.items():
+        if value in (None, ""):
+            current.pop(key.upper(), None)
+        else:
+            current[key.upper()] = str(value)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    escape = lambda v: v.replace("\\", "\\\\").replace('"', '\\"')  # noqa: E731
+    path.write_text("".join(f'{k}="{escape(v)}"\n' for k, v in sorted(current.items())), encoding="utf-8")
+    return reload_settings()
+
+
 def get_settings() -> Settings:
     global _current
     with _lock:
         if _current is None:
-            _current = Settings()
+            _current = Settings(**_app_overrides())
         return _current
 
 
@@ -121,6 +152,7 @@ def reload_settings() -> Settings:
         for key, value in dotenv_values(path).items():
             if value is not None and key.lower() in Settings.model_fields:
                 overrides[key.lower()] = value
+    overrides.update(_app_overrides())
     with _lock:
         _current = Settings(**overrides)
         return _current

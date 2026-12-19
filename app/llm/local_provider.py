@@ -301,7 +301,7 @@ class LocalLLMProvider(LLMProvider):
     def complete_raw(self, *, model: str, prompt: str, max_tokens: int = 2048,
                      options: dict[str, Any] | None = None) -> TextResponse:
         """Plain text completion with NO chat template (Ollama raw mode) — for completion-trained models whose
-        prompt must match their training format byte for byte (e.g. the humanizer). No stop strings: EOS only."""
+        prompt must match their training format byte for byte. No stop strings: EOS only."""
         opts = dict(options or {})
         body = {
             "model": model, "prompt": prompt, "raw": True, "stream": False,

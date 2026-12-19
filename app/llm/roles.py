@@ -7,7 +7,6 @@ Roles:
   writer     cover-letter drafts                                 (local: Qwen3-14B)
   editor     German style editing of a factually correct letter  (local: Mistral Small 3.1 24B)
   validator  factual claim validation of letters                 (local: Qwen3-14B, the writer model)
-  humanizer  optional natural-rewrite pass (letters + standalone) (local only: jialinyyzz/humanizer)
 
 Resolution per role: local (if LOCAL_LLM_ENABLED and the role is enabled) → otherwise the cloud provider
 (LLM_PROVIDER / API keys) → otherwise none (screen/analysis then use the free heuristic). With
@@ -32,11 +31,10 @@ class Role(StrEnum):
     WRITER = "writer"
     EDITOR = "editor"
     VALIDATOR = "validator"
-    HUMANIZER = "humanizer"
 
 
 # Roles served only by a dedicated local model (no cloud equivalent → no cloud target / fallback).
-LOCAL_ONLY_ROLES = {Role.HUMANIZER}
+LOCAL_ONLY_ROLES: set[Role] = set()  # roles without a cloud equivalent
 
 
 # Cloud model tier and effort per role (cloud providers have one strong + one cheap model).
@@ -47,7 +45,6 @@ _CLOUD_TIER: dict[Role, tuple[str, str | None]] = {
     Role.WRITER: ("strong", "medium"),
     Role.EDITOR: ("strong", "medium"),
     Role.VALIDATOR: ("strong", "low"),
-    Role.HUMANIZER: ("strong", None),  # unused: local-only role
 }
 
 
@@ -117,7 +114,7 @@ class LLMSetup:
 def _cloud_target(role: Role, provider: LLMProvider, strong: str, cheap: str) -> RoleTarget:
     tier, effort = _CLOUD_TIER[role]
     max_tokens = {Role.SCREEN: 1200, Role.EXTRACT: 500, Role.ANALYSIS: 6000, Role.WRITER: 3000,
-                  Role.EDITOR: 3000, Role.VALIDATOR: 3000, Role.HUMANIZER: 2048}[role]
+                  Role.EDITOR: 3000, Role.VALIDATOR: 3000}[role]
     return RoleTarget(role, provider, strong if tier == "strong" else cheap, {"max_tokens": max_tokens}, effort)
 
 
@@ -132,7 +129,6 @@ def local_role_models(settings: Settings) -> dict[Role, tuple[str, bool]]:
         # Default: the writer model (Qwen3-14B fits fully in VRAM → ~4x faster fact checks than the partly
         # CPU-offloaded 24B editor; the extra model swap costs ~10 s).
         Role.VALIDATOR: (settings.local_validator_model or settings.local_writer_model, settings.local_writer_enabled),
-        Role.HUMANIZER: (settings.local_humanizer_model, settings.local_humanizer_enabled),
     }
 
 

@@ -27,6 +27,11 @@ def _redirect(path: str, msg: str = "", err: str = "") -> RedirectResponse:
     return redirect(path, msg=msg, err=err)
 
 
+def _back(back: str, default: str) -> str:
+    """Return address after a CV step: only the welcome assistant (no open redirects)."""
+    return back if back.startswith("/welcome?") else default
+
+
 def _lines(text: str) -> list[str]:
     return [x.strip() for x in re.split(r"[\n,;]", text or "") if x.strip()]
 
@@ -47,9 +52,11 @@ def setup_page(request: Request):
 
 
 @router.post("/setup/cv")
-async def setup_cv(file: Annotated[UploadFile | None, File()] = None, text: Annotated[str, Form()] = ""):
+async def setup_cv(file: Annotated[UploadFile | None, File()] = None, text: Annotated[str, Form()] = "",
+                   back: Annotated[str, Form()] = ""):
+    here = _back(back, "/setup#cv")
     if tasks.is_running(onboarding.TASK):
-        return _redirect("/setup#cv", err="A CV import is already running")
+        return _redirect(here, err="A CV import is already running")
     try:
         if file is not None and file.filename:
             data = await file.read()
@@ -61,28 +68,30 @@ async def setup_cv(file: Annotated[UploadFile | None, File()] = None, text: Anno
         if len(cv_text.strip()) < 200:
             raise ValueError("That is too little text for a CV — upload the file or paste the whole CV")
     except ValueError as exc:
-        return _redirect("/setup#cv", err=str(exc))
+        return _redirect(here, err=str(exc))
     tasks.run_in_background(onboarding.TASK, lambda: onboarding.run_cv_import(cv_text))
-    return _redirect("/setup#cv", msg="Reading your CV — this takes 1–3 minutes. The page updates when the draft is ready.")
+    return _redirect(here, msg="Reading your CV — this takes 1–3 minutes. The page updates when the draft is ready.")
 
 
 @router.post("/setup/cv/save")
-def setup_cv_save(profile_yaml: Annotated[str, Form()], cv_yaml: Annotated[str, Form()]):
+def setup_cv_save(profile_yaml: Annotated[str, Form()], cv_yaml: Annotated[str, Form()], back: Annotated[str, Form()] = ""):
     try:
         onboarding.save_drafts({"profile.yaml": profile_yaml, "cv.yaml": cv_yaml})
     except ConfigError as exc:
-        return _redirect("/setup#cv", err=f"Not saved — please fix: {str(exc)[:600]}")
+        return _redirect(_back(back, "/setup#cv"), err=f"Not saved — please fix: {str(exc)[:600]}")
     from app.services.analysis import rescore_all
 
     rescore_all()
+    if back:
+        return _redirect("/welcome?step=goals", msg="Your profile and CV are saved.")
     return _redirect("/setup", msg="Profile and CV saved (previous versions are in config/.backups). New jobs are matched against them; "
                                    "use Operations → Re-analyse to re-check jobs you already have.")
 
 
 @router.post("/setup/cv/discard")
-def setup_cv_discard():
+def setup_cv_discard(back: Annotated[str, Form()] = ""):
     onboarding.discard_drafts()
-    return _redirect("/setup#cv", msg="Draft discarded")
+    return _redirect(_back(back, "/setup#cv"), msg="Draft discarded")
 
 
 @router.post("/setup/search")

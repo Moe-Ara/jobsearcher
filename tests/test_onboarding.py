@@ -181,3 +181,59 @@ def test_first_start_creates_your_config_from_the_examples_without_overwriting(t
     assert (tmp_path / "config" / "letter_templates" / "README.txt").exists()
     (tmp_path / "config" / "profile.yaml").write_text("headline: Mine\n", encoding="utf-8")
     assert ensure_config() == [] and (tmp_path / "config" / "profile.yaml").read_text(encoding="utf-8") == "headline: Mine\n"
+
+
+def test_setup_assistant_walks_through_every_step(tmp_config, monkeypatch, tmp_path):
+    from app.web import welcome
+
+    calls: dict = {}
+    saved: dict = {}
+    monkeypatch.setattr(config_writer, "update", lambda name, changes: calls.setdefault(name, {}).update(changes))
+    monkeypatch.setattr("app.services.drive_time.geocode", lambda queries, http=None, limit=60: {q: (47.6, 9.5) for q in queries})
+    monkeypatch.setattr(welcome, "save_app_settings", lambda values: saved.update(values))
+    c = TestClient(app)
+    for step, text in [("start", "Welcome to JobSearcher"), ("you", "About you"), ("ai", "AI helper"), ("cv", "Your CV"),
+                       ("goals", "What are you looking for"), ("mail", "Job alert e-mails"), ("access", "Password"), ("done", "all set")]:
+        page = c.get(f"/welcome?step={step}")
+        assert page.status_code == 200 and text in page.text, step
+    assert "Please enter your name" in c.post("/welcome/you", data={"name": " "}, follow_redirects=False).headers["location"].replace("+", " ")
+    r = c.post("/welcome/you", data={"name": "Kim Nordlicht", "home": "10115 Berlin", "citizenships": "German, French"}, follow_redirects=False)
+    assert r.headers["location"] == "/welcome?step=ai"
+    assert calls["preferences.yaml"]["writing.applicant_name"] == "Kim Nordlicht" and calls["preferences.yaml"]["locations.home_lat"] == 47.6
+    assert calls["profile.yaml"]["citizenships"] == ["German", "French"]
+    r = c.post("/welcome/goals", data={"roles": "Accountant\nBookkeeper", "countries": ["Austria"], "kinds": ["research"], "max_years": "3"},
+               follow_redirects=False)
+    ch = calls["preferences.yaml"]
+    assert r.headers["location"] == "/welcome?step=mail" and ch["search.queries"] == ["Accountant", "Bookkeeper"]
+    assert ch["phd.enabled"] is True and ch["internships.enabled"] is False and ch["hard_filters.max_years_experience_required"] == 3
+    assert "Pick at least one country" in c.post("/welcome/goals", data={}, follow_redirects=False).headers["location"].replace("+", " ")
+    assert "not the same" in c.post("/welcome/access", data={"password": "longenough1", "repeat": "other"}, follow_redirects=False).headers["location"].replace("+", " ")
+    assert c.post("/welcome/access", data={"password": "longenough1", "repeat": "longenough1"}, follow_redirects=False).headers["location"] == "/welcome?step=done"
+    assert saved == {"app_password": "longenough1"}
+    c.post("/welcome/ai", data={"api_key": "sk-ant-test"}, follow_redirects=False)
+    assert saved["anthropic_api_key"] == "sk-ant-test"
+
+
+def test_first_start_opens_the_setup_assistant(monkeypatch):
+    from app.web import welcome
+
+    monkeypatch.setattr(welcome, "needs_welcome", lambda: True)
+    r = TestClient(app).get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/welcome"
+
+
+def test_cv_steps_return_to_the_assistant_only(tmp_config):
+    c = TestClient(app)
+    assert c.post("/setup/cv/discard", data={"back": "/welcome?step=cv"}, follow_redirects=False).headers["location"].startswith("/welcome?step=cv")
+    assert c.post("/setup/cv/discard", data={"back": "https://evil.example/"}, follow_redirects=False).headers["location"].startswith("/setup")
+
+
+def test_app_settings_file_overrides_env_and_can_be_cleared(tmp_path, monkeypatch):
+    from app import settings as st
+
+    monkeypatch.setattr(st, "app_settings_path", lambda: tmp_path / "app-settings.env")
+    monkeypatch.setattr(st, "_current", st.get_settings())  # restored afterwards: reloading reads the real .env
+    s = st.save_app_settings({"imap_user": 'a"b\\c@example.org', "imap_host": "imap.example.org"})
+    assert s.imap_user == 'a"b\\c@example.org' and s.imap_host == "imap.example.org"
+    s = st.save_app_settings({"imap_user": ""})
+    assert s.imap_user != 'a"b\\c@example.org' and s.imap_host == "imap.example.org"

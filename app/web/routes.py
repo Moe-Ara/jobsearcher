@@ -22,7 +22,6 @@ from app.models import EmailMessage, Job, JobAnalysis, SourceRun, TargetCompany,
 from app.scheduler import scheduled_jobs
 from app.services import analytics, tasks
 from app.services.analysis import analyze_job, analyze_selected, latest_screening, mark_all_for_reanalysis, rescore_all, usage_summary
-from app.services.humanizer import humanize, text_language
 from app.services.letter_templates import (
     delete_template,
     get_template,
@@ -33,7 +32,7 @@ from app.services.letter_templates import (
 )
 from app.services.application_agent import packages_for
 from app.services.application_notes import FIELD_LABELS, get_notes, get_strategy, save_notes, set_strategy
-from app.services.letters import detect_language, finish_letter, fit_from_analysis, generate_letter, letter_groups, run_editor, run_humanizer
+from app.services.letters import detect_language, finish_letter, fit_from_analysis, generate_letter, letter_groups, run_editor
 from app.services.calibration import CalibrationQuery, calibration_candidates, labeled_job_ids, ranking_metrics, set_relevance
 from app.services.ingest import invalidate_alias_cache
 from app.services.jobs import rebuild_search_text, set_status
@@ -129,6 +128,10 @@ def latest_packages(s, job_ids: list[int]) -> dict[int, Any]:
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
+    from app.web.welcome import needs_welcome
+
+    if needs_welcome():  # first start: the setup assistant instead of an empty list
+        return RedirectResponse("/welcome", status_code=303)
     return _job_list(request)
 
 
@@ -350,7 +353,6 @@ def job_detail(request: Request, job_id: int):
             "detected_language": lang, "language_reason": lang_reason,
             "writer": llm.target(Role.WRITER), "editor": llm.target(Role.EDITOR),
             "german_editor_default": get_prefs().writing.german_editor_by_default,
-            "humanizer": llm.target(Role.HUMANIZER), "humanizer_default": get_prefs().writing.humanizer_by_default,
             "templates": list_templates(), "templates_enabled": get_prefs().writing.use_templates,
             "auto_templates": select_templates(job, lang, get_prefs().writing.templates_per_letter),
             "fit": fit_from_analysis(job) if get_prefs().writing.use_fit_analysis else None,
@@ -403,7 +405,7 @@ def letter_strategy_set(job_id: int, strategy: Annotated[str, Form()]):
 
 @router.post("/jobs/{job_id}/letters/generate")
 def letter_generate(job_id: int, language: Annotated[str, Form()] = "auto", use_editor: Annotated[str, Form()] = "",
-                    use_humanizer: Annotated[str, Form()] = "", template: Annotated[str, Form()] = "auto",
+                    template: Annotated[str, Form()] = "auto",
                     why_interested: Annotated[str | None, Form()] = None, why_fit: Annotated[str | None, Form()] = None,
                     emphasize: Annotated[str | None, Form()] = None, avoid: Annotated[str | None, Form()] = None):
     if tasks.is_running(f"apply-{job_id}"):
@@ -414,11 +416,11 @@ def letter_generate(job_id: int, language: Annotated[str, Form()] = "auto", use_
         with session_scope() as s:
             _load_job(s, job_id)
             save_notes(s, job_id, **notes_sent)
-    editor_flag, humanizer_flag = use_editor == "1", use_humanizer == "1"
+    editor_flag = use_editor == "1"
     choice = template if template in ("auto", "none") or get_template(template) else "auto"
     started = tasks.run_in_background(
         f"letter-{job_id}",
-        lambda: generate_letter(job_id, language=lang, use_editor=editor_flag, use_humanizer=humanizer_flag,
+        lambda: generate_letter(job_id, language=lang, use_editor=editor_flag,
                                 template=choice),
     )
     return _redirect(f"/jobs/{job_id}#letters", msg="Generating cover letter…" if started else "A letter is already being generated")
@@ -441,16 +443,6 @@ def letter_finish(job_id: int, group_id: str):
     started = tasks.run_in_background(f"letter-{job_id}", lambda: finish_letter(job_id, group_id))
     return _redirect(f"/jobs/{job_id}#letters", msg="Finishing this version…" if started else "A letter task is already running")
 
-
-@router.post("/jobs/{job_id}/letters/{document_id}/humanize")
-def letter_humanize(job_id: int, document_id: int):
-    if tasks.is_running(f"apply-{job_id}"):
-        return _redirect(f"/jobs/{job_id}#letters", err="The application agent is working on this job's letter — wait until it has finished")
-    started = tasks.run_in_background(f"letter-{job_id}", lambda: run_humanizer(job_id, document_id))
-    return _redirect(f"/jobs/{job_id}#letters", msg="Running humanizer…" if started else "A letter task is already running")
-
-
-# --------------------------------------------------------------------------- cover-letter templates
 
 
 @router.get("/templates", response_class=HTMLResponse)
@@ -478,58 +470,6 @@ def templates_save(title: Annotated[str, Form()] = "", text: Annotated[str, Form
 def templates_delete(template_id: str):
     ok = delete_template(template_id)
     return _redirect("/templates", msg="Template deleted" if ok else "", err="" if ok else "Template not found")
-
-
-# --------------------------------------------------------------------------- standalone humanizer
-
-HUMANIZE_MAX_CHARS = 20000
-_humanize_pending: dict = {}  # last submitted input, so the form keeps it while the rewrite runs / after an error
-
-
-def _humanize_task(text: str, keep_frame: bool) -> dict:
-    with session_scope() as s:
-        r = humanize(text, keep_letter_frame=keep_frame, session=s)
-    return {"input": text, "keep_frame": keep_frame, "text": r.text, "model": r.model, "chunks": r.chunks,
-            "warnings": r.warnings, "duration_ms": r.duration_ms, "language": text_language(text)}
-
-
-@router.get("/humanize", response_class=HTMLResponse)
-def humanize_page(request: Request):
-    last = tasks.task_status().get("humanize", {})
-    return templates.TemplateResponse(request, "humanize.html", {
-        "request": request, "target": get_llm().target(Role.HUMANIZER), "running": tasks.is_running("humanize"),
-        "result": last.get("result"), "error": last.get("error") if not last.get("running") else None,
-        "pending": _humanize_pending, "max_chars": HUMANIZE_MAX_CHARS, "stage": last.get("stage"),
-        "interrupted": last.get("interrupted"),
-    })
-
-
-@router.post("/humanize")
-def humanize_submit(text: Annotated[str, Form()] = "", keep_frame: Annotated[str, Form()] = ""):
-    text = text.strip()
-    if not text:
-        return _redirect("/humanize", err="Paste some text first")
-    if len(text) > HUMANIZE_MAX_CHARS:
-        return _redirect("/humanize", err=f"Text too long (max {HUMANIZE_MAX_CHARS} characters)")
-    if get_llm().target(Role.HUMANIZER) is None:
-        return _redirect("/humanize", err="Humanizer not configured (LOCAL_LLM_ENABLED + LOCAL_HUMANIZER_ENABLED)")
-    started = tasks.run_in_background("humanize", lambda: _humanize_task(text, keep_frame == "1"))
-    if started:
-        _humanize_pending.update(text=text, keep_frame=keep_frame == "1")
-    return _redirect("/humanize", msg="Humanizing… the page refreshes automatically" if started else "A rewrite is already running")
-
-
-@router.post("/jobs/{job_id}/analyze")
-def job_analyze(job_id: int):
-    def work():
-        with session_scope() as s:
-            job = s.get(Job, job_id)
-            if job:
-                job.analysis_attempts = 0
-                return analyze_job(s, job)
-
-    tasks.run_in_background(f"analyze-{job_id}", work)
-    return _redirect(f"/jobs/{job_id}", msg="Analysis started — refresh in a few seconds")
 
 
 # --------------------------------------------------------------------------- add / ingest
