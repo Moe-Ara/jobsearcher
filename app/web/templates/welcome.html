@@ -150,8 +150,8 @@
       <label>New password<input name="password" type="password" autocomplete="new-password" minlength="8"></label>
       <label>Repeat it<input name="repeat" type="password" autocomplete="new-password"></label>
       <details class="muted"><summary>How do I open it on my phone?</summary>
-        <p>Your phone must be on the same Wi-Fi. Open the browser on the phone and type this computer's address followed by <code>:8000</code>
-        (for example <code>http://192.168.1.20:8000</code>; on Windows, <code>ipconfig</code> shows the address as “IPv4”). Then choose “Add to Home screen”.</p>
+        <p>Your phone must be on the same Wi-Fi. Open the browser on the phone and type this computer's address followed by <code>:{{ request.url.port or 8000 }}</code>
+        (for example <code>http://192.168.1.20:{{ request.url.port or 8000 }}</code>; on Windows, <code>ipconfig</code> shows the address as “IPv4”). Then choose “Add to Home screen”.</p>
       </details>
       <div class="wizard-nav"><a class="btn" href="/welcome?step=mail">Back</a><button class="btn primary big">Save and continue</button></div>
     </form>

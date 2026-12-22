@@ -9,6 +9,7 @@ data/*
 *.db-wal
 *.db-shm
 docs/COMMERCIALIZATION.md
+people/
 
 # --- models and training artefacts -------------------------------------------------------------------------------
 *.gguf

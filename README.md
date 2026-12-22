@@ -157,6 +157,20 @@ What the models take from templates and what they don't:
 
 Settings: `writing.use_templates`, `writing.templates_per_letter` (default 2) in `preferences.yaml`.
 
+## Several people on one computer
+
+Each person gets their own JobSearcher — own profile, CV, jobs, mailbox and password — on its own port. All copies
+share the app and the local AI models, so nothing is downloaded twice.
+
+```bash
+scripts/add-person.sh Anna        # Windows: scripts\add-person.ps1 Anna
+```
+
+It prints Anna's address (`http://localhost:8001`, and the one for phones on your Wi-Fi). The first visit opens the
+setup assistant. Her files live in `people/anna/` (git-ignored). Run the same command again after updating the app to
+restart her copy on the new version. To remove her: `docker compose -p jobsearcher-anna --env-file people/anna/compose.env down -v`,
+then delete `people/anna`.
+
 ## On your phone
 
 The pages adapt to a phone: a bottom tab bar (Jobs, Applications, Replies, Research or Report, More), filters that fold away,

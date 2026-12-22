@@ -2,23 +2,26 @@ services:
   app:
     build: .
     image: jobsearcher:latest
-    container_name: jobsearcher
+    container_name: ${CONTAINER_NAME:-jobsearcher}  # scripts/add-person: one container per person
     ports:
       # BIND_ADDRESS=0.0.0.0 in .env opens it to your home network (phone) — set APP_PASSWORD first
-      - "${BIND_ADDRESS:-127.0.0.1}:8000:8000"
-      - "[::1]:8000:8000"  # "localhost" tries IPv6 first: without this every request waits ~0.2 s for the fallback
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8000}:8000"
+      - "[::1]:${APP_PORT:-8000}:8000"  # "localhost" tries IPv6 first: without this every request waits ~0.2 s for the fallback
     env_file:
-      - path: .env
+      - path: ${JS_HOME:-.}/.env
         required: false
     environment:
       # Local inference is on by default in Docker; set LOCAL_LLM_ENABLED=false in .env to turn it off.
       LOCAL_LLM_ENABLED: ${LOCAL_LLM_ENABLED:-true}
       LOCAL_LLM_BASE_URL: ${LOCAL_LLM_BASE_URL:-http://ollama:11434}
+      JS_INSTANCE: ${JS_INSTANCE:-}  # set for other people's copies (own sign-in cookie)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # other people's copies reach the shared Ollama on the host
     volumes:
-      - ./data:/data
+      - ${JS_HOME:-.}/data:/data
       - appdb:/db  # the SQLite database (fast volume); daily copies land in ./data/backups
-      - ./config:/app/config
-      - ./.env:/app/.env:ro  # lets "Reload .env" on Operations pick up edits without a restart
+      - ${JS_HOME:-.}/config:/app/config
+      - ${JS_HOME:-.}/.env:/app/.env:ro  # lets "Reload .env" on Operations pick up edits without a restart
     depends_on:
       ollama:
         condition: service_started

@@ -8,6 +8,8 @@ Scripts / JSON API: "Authorization: Bearer <APP_PASSWORD>".
 
 from __future__ import annotations
 
+import os
+
 import asyncio
 import hashlib
 import hmac
@@ -19,7 +21,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 
 from app.settings import get_settings
 
-COOKIE = "js_session"
+# cookies ignore the port: each person's copy on this computer needs its own name, or signing in to one signs you out of the other
+COOKIE = "js_session" + (f"_{os.environ['JS_INSTANCE']}" if os.environ.get("JS_INSTANCE") else "")
 MAX_AGE = 30 * 24 * 3600
 OPEN_PATHS = ("/login", "/logout", "/api/health", "/static/")
 
