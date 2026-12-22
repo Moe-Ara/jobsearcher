@@ -21,7 +21,7 @@ if [ ! -f "$env" ]; then
   # only the local-model settings are shared — never your keys, mailbox or password
   { grep '^LOCAL_' .env 2>/dev/null | grep -v '^LOCAL_LLM_BASE_URL='; echo "LOCAL_LLM_BASE_URL=http://host.docker.internal:11435"; } > "$dir/.env"
   printf '%s\n' "CONTAINER_NAME=jobsearcher-$slug" "APP_PORT=$port" "JS_HOME=./$dir" "JS_INSTANCE=$slug" \
-    "BIND_ADDRESS=${bind:-127.0.0.1}" "LOCAL_LLM_ENABLED=true" "LOCAL_LLM_BASE_URL=http://host.docker.internal:11435" > "$env"
+    "BIND_ADDRESS=${bind:-127.0.0.1}" "PEOPLE_MOUNT=./$dir/data/.no-people" "LOCAL_LLM_ENABLED=true" "LOCAL_LLM_BASE_URL=http://host.docker.internal:11435" > "$env"
 fi
 port=$(sed -n 's/^APP_PORT=//p' "$env")
 

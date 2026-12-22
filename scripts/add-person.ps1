@@ -30,7 +30,7 @@ if (-not (Test-Path $composeEnv)) {
     [IO.File]::WriteAllLines("$PWD/$home_/.env", [string[]]$local)
     [IO.File]::WriteAllLines("$PWD/$composeEnv", [string[]]@(
         "CONTAINER_NAME=jobsearcher-$slug", "APP_PORT=$port", "JS_HOME=./$home_", "JS_INSTANCE=$slug",
-        "BIND_ADDRESS=$bind", "LOCAL_LLM_ENABLED=true", "LOCAL_LLM_BASE_URL=http://host.docker.internal:11435"))
+        "BIND_ADDRESS=$bind", "PEOPLE_MOUNT=./$home_/data/.no-people", "LOCAL_LLM_ENABLED=true", "LOCAL_LLM_BASE_URL=http://host.docker.internal:11435"))
 }
 $port = (Select-String -Path $composeEnv -Pattern "^APP_PORT=(\d+)").Matches.Groups[1].Value
 

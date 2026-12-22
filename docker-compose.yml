@@ -21,7 +21,8 @@ services:
       - ${JS_HOME:-.}/data:/data
       - appdb:/db  # the SQLite database (fast volume); daily copies land in ./data/backups
       - ${JS_HOME:-.}/config:/app/config
-      - ${JS_HOME:-.}/.env:/app/.env:ro  # lets "Reload .env" on Operations pick up edits without a restart
+      - ${JS_HOME:-.}/.env:/app/.env:ro
+      - ${PEOPLE_MOUNT:-./people}:/people:ro  # sign in as another person (scripts/add-person) from your page  # lets "Reload .env" on Operations pick up edits without a restart
     depends_on:
       ollama:
         condition: service_started
